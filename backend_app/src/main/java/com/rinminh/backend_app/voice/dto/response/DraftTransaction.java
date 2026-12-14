@@ -1,0 +1,12 @@
+package com.rinminh.backend_app.voice.dto.response;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Pattern;
+import org.hibernate.validator.constraints.CodePointLength;
+
+public record DraftTransaction(
+        @JsonProperty(required = true) @Pattern(regexp = "[1-9][0-9]{0,18}") String walletId,
+        @JsonProperty(required = true) @Pattern(regexp = "[1-9][0-9]{0,14}") String amount,
+        @JsonProperty(required = true) @CodePointLength(min = 1, max = 40) String categoryCode,
+        @JsonProperty(required = true) @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}") String occurredOn,
+        @JsonProperty(required = true) @CodePointLength(max = 255) String note) { }

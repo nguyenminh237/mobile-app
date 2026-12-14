@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["actionType", "transaction", "transfer", "unsupported"],
+  "properties": {
+    "actionType": {"type": "string", "enum": ["INCOME", "EXPENSE", "TRANSFER", "UNKNOWN"]},
+    "unsupported": {"type": "boolean"},
+    "transaction": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false,
+          "required": ["walletId", "amount", "categoryCode", "occurredOn", "note"],
+          "properties": {
+            "walletId": {"type": ["string", "null"]},
+            "amount": {"type": ["string", "null"]},
+            "categoryCode": {"type": ["string", "null"]},
+            "occurredOn": {"type": ["string", "null"]},
+            "note": {"type": ["string", "null"]}
+          }
+        }
+      ]
+    },
+    "transfer": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false,
+          "required": ["sourceWalletId", "destinationWalletId", "amount", "occurredOn", "note"],
+          "properties": {
+            "sourceWalletId": {"type": ["string", "null"]},
+            "destinationWalletId": {"type": ["string", "null"]},
+            "amount": {"type": ["string", "null"]},
+            "occurredOn": {"type": ["string", "null"]},
+            "note": {"type": ["string", "null"]}
+          }
+        }
+      ]
+    }
+  }
+}

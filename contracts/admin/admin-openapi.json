@@ -1,0 +1,1582 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DACN2 Admin API",
+    "version": "1.0.0",
+    "description": "A03/A04 backend local. Admin routes require role ADMIN read from DB and an active session. Shared auth retains the mobile contract. Mobile OpenAPI1.1.0 is unchanged. Examples are structure examples, not execution evidence."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "login",
+        "summary": "Create a new login session",
+        "description": "Invalid email/password share INVALID_CREDENTIALS. Each successful login creates a separate session. Rate limit thresholds remain configurable at T04.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                },
+                "example": {
+                  "accessToken": "mock-access-not-a-real-token",
+                  "refreshToken": "mock-refresh-not-a-real-token",
+                  "tokenType": "Bearer",
+                  "expiresIn": 900,
+                  "sessionExpiresAt": "2026-11-22T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInput"
+              },
+              "example": {
+                "email": "demo@example.invalid",
+                "password": "mock-password-only"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "refresh",
+        "summary": "Rotate refresh token",
+        "description": "No Bearer required. Single-flight on mobile. Consumed token reuse revokes session; a lost successful response must not be blindly retried. Session absolute expiry is not extended.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                },
+                "example": {
+                  "accessToken": "mock-access-not-a-real-token",
+                  "refreshToken": "mock-refresh-not-a-real-token",
+                  "tokenType": "Bearer",
+                  "expiresIn": 900,
+                  "sessionExpiresAt": "2026-11-22T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshInput"
+              },
+              "example": {
+                "refreshToken": "mock-refresh-not-a-real-token"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "logout",
+        "summary": "Revoke current authenticated session",
+        "description": "No request body; revokes only current session. Subsequent requests from it are rejected. No token appears in URL.",
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04"
+      }
+    },
+    "/api/v1/admin/me": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminMe",
+        "summary": "Current admin profile",
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                },
+                "example": {
+                  "id": "123",
+                  "displayName": "Tai khoan vi du",
+                  "email": "demo@example.invalid",
+                  "role": "USER",
+                  "status": "ACTIVE",
+                  "version": "0",
+                  "createdAt": "2026-12-12T05:00:00Z",
+                  "updatedAt": "2026-12-12T05:00:00Z"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "description": "ADMIN ACTIVE and an active session required. Unknown/duplicate query parameters are rejected. Lists sort createdAt DESC,id DESC. Counts and IDs are decimal strings."
+      }
+    },
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminDashboard",
+        "summary": "User counts only; no financial totals",
+        "parameters": [],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDashboard"
+                },
+                "example": {
+                  "totalUsers": "3",
+                  "activeUsers": "2",
+                  "lockedUsers": "1",
+                  "newUsersLast7Days": "2",
+                  "asOf": "2026-12-12T05:00:00Z"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "description": "ADMIN ACTIVE and an active session required. Unknown/duplicate query parameters are rejected. Lists sort createdAt DESC,id DESC. Counts and IDs are decimal strings."
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminUsers",
+        "summary": "List USER accounts; excludes ADMIN",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "description": ""
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": ""
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Trimmed literal substring in email/displayName; wildcards are escaped."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "LOCKED"
+              ]
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "123",
+                      "displayName": "Tai khoan vi du",
+                      "email": "demo@example.invalid",
+                      "role": "USER",
+                      "status": "ACTIVE",
+                      "version": "0",
+                      "createdAt": "2026-12-12T05:00:00Z",
+                      "updatedAt": "2026-12-12T05:00:00Z"
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": "1",
+                  "totalPages": 1
+                }
+              }
+            }
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "description": "ADMIN ACTIVE and an active session required. Unknown/duplicate query parameters are rejected. Lists sort createdAt DESC,id DESC. Counts and IDs are decimal strings."
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminUser",
+        "summary": "Minimal account detail, USER or ADMIN",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                },
+                "example": {
+                  "id": "123",
+                  "displayName": "Tai khoan vi du",
+                  "email": "demo@example.invalid",
+                  "role": "USER",
+                  "status": "ACTIVE",
+                  "version": "0",
+                  "createdAt": "2026-12-12T05:00:00Z",
+                  "updatedAt": "2026-12-12T05:00:00Z"
+                }
+              }
+            }
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "description": "ADMIN ACTIVE and an active session required. Unknown/duplicate query parameters are rejected. Lists sort createdAt DESC,id DESC. Counts and IDs are decimal strings."
+      }
+    },
+    "/api/v1/admin/users/{id}/lock": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminLockUser",
+        "summary": "Lock USER and revoke all sessions atomically",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                },
+                "example": {
+                  "id": "123",
+                  "displayName": "Tai khoan vi du",
+                  "email": "demo@example.invalid",
+                  "role": "USER",
+                  "status": "ACTIVE",
+                  "version": "0",
+                  "createdAt": "2026-12-12T05:00:00Z",
+                  "updatedAt": "2026-12-12T05:00:00Z"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminStatusInput"
+              }
+            }
+          }
+        },
+        "description": "Target must be USER and not self. Current version and reason required. Stale version or same state: 409 CONCURRENT_MODIFICATION. No role change, hard delete, or financial write. No automatic retry."
+      }
+    },
+    "/api/v1/admin/users/{id}/unlock": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminUnlockUser",
+        "summary": "Unlock USER; old sessions remain revoked",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                },
+                "example": {
+                  "id": "123",
+                  "displayName": "Tai khoan vi du",
+                  "email": "demo@example.invalid",
+                  "role": "USER",
+                  "status": "ACTIVE",
+                  "version": "0",
+                  "createdAt": "2026-12-12T05:00:00Z",
+                  "updatedAt": "2026-12-12T05:00:00Z"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminStatusInput"
+              }
+            }
+          }
+        },
+        "description": "Target must be USER and not self. Current version and reason required. Stale version or same state: 409 CONCURRENT_MODIFICATION. No role change, hard delete, or financial write. No automatic retry."
+      }
+    },
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminAuditLogs",
+        "summary": "Read append-only operational audit",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647,
+              "default": 0
+            },
+            "description": ""
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "description": ""
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "description": ""
+          },
+          {
+            "name": "targetUserId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Id"
+            },
+            "description": ""
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ADMIN_GRANTED",
+                "USER_LOCKED",
+                "USER_UNLOCKED"
+              ]
+            },
+            "description": ""
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+              "description": "UTC Z, at most 6 fractional digits, year 1000..9999. Audit interval is [from,to); from must be less than to."
+            },
+            "description": ""
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,6})?Z$",
+              "description": "UTC Z, at most 6 fractional digits, year 1000..9999. Audit interval is [from,to); from must be less than to."
+            },
+            "description": ""
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuditPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "1",
+                      "actorId": "5",
+                      "targetUserId": "123",
+                      "action": "USER_LOCKED",
+                      "reason": "Kiem tra tai khoan demo",
+                      "previousStatus": "ACTIVE",
+                      "newStatus": "LOCKED",
+                      "traceId": "example-trace",
+                      "createdAt": "2026-12-12T05:00:00Z"
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": "1",
+                  "totalPages": 1
+                }
+              }
+            }
+          }
+        },
+        "x-required-role": "ADMIN",
+        "x-implementation-status": "implemented-local",
+        "description": "ADMIN ACTIVE and an active session required. Unknown/duplicate query parameters are rejected. Lists sort createdAt DESC,id DESC. Counts and IDs are decimal strings."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "HS256 JWT access token with active-session DB check implemented at T04. Only health/register/login/refresh are public."
+      }
+    },
+    "schemas": {
+      "TokenResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "tokenType",
+          "expiresIn",
+          "sessionExpiresAt"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sessionExpiresAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "description": "Opaque sample tokens are mock values only. Mobile must single-flight refresh and not blindly retry refresh after a lost response.",
+        "example": {
+          "accessToken": "mock-access-not-a-real-token",
+          "refreshToken": "mock-refresh-not-a-real-token",
+          "tokenType": "Bearer",
+          "expiresIn": 900,
+          "sessionExpiresAt": "2026-11-22T02:00:00Z"
+        }
+      },
+      "Instant": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "description": "UTC RFC3339 timestamp ending in Z.",
+        "example": "2026-11-15T02:00:00Z"
+      },
+      "ApiError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "fieldErrors",
+          "traceId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "fieldErrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          },
+          "traceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "description": "Standard application error envelope for MVC, SecurityFilterChain and implemented business operations through T08. Branch by code, never message. Unimplemented operations are identified by x-implementation-status.",
+        "example": {
+          "code": "INSUFFICIENT_AVAILABLE_BALANCE",
+          "message": "Ví không đủ tiền khả dụng.",
+          "fieldErrors": [],
+          "traceId": "demo-trace-001"
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "field": "amount",
+          "code": "POSITIVE_AMOUNT_REQUIRED",
+          "message": "Amount must be positive."
+        }
+      },
+      "LoginInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        },
+        "example": {
+          "email": "demo@example.invalid",
+          "password": "mock-password-only"
+        }
+      },
+      "RefreshInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "refreshToken"
+        ],
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        },
+        "example": {
+          "refreshToken": "mock-refresh-not-a-real-token"
+        }
+      },
+      "AdminUser": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "role",
+          "status",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LOCKED"
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/AdminVersion"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "id": "123",
+          "displayName": "Tai khoan vi du",
+          "email": "demo@example.invalid",
+          "role": "USER",
+          "status": "ACTIVE",
+          "version": "0",
+          "createdAt": "2026-12-12T05:00:00Z",
+          "updatedAt": "2026-12-12T05:00:00Z"
+        }
+      },
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$",
+        "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+        "example": "1"
+      },
+      "AdminVersion": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]{0,18})$",
+        "description": "Nonnegative signed BIGINT, serialized as a string; backend enforces Long.MAX_VALUE.",
+        "example": "0"
+      },
+      "AdminDashboard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "totalUsers",
+          "activeUsers",
+          "lockedUsers",
+          "newUsersLast7Days",
+          "asOf"
+        ],
+        "properties": {
+          "totalUsers": {
+            "$ref": "#/components/schemas/AdminCount"
+          },
+          "activeUsers": {
+            "$ref": "#/components/schemas/AdminCount"
+          },
+          "lockedUsers": {
+            "$ref": "#/components/schemas/AdminCount"
+          },
+          "newUsersLast7Days": {
+            "$ref": "#/components/schemas/AdminCount"
+          },
+          "asOf": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "totalUsers": "3",
+          "activeUsers": "2",
+          "lockedUsers": "1",
+          "newUsersLast7Days": "2",
+          "asOf": "2026-12-12T05:00:00Z"
+        }
+      },
+      "AdminCount": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]*)$",
+        "example": "12"
+      },
+      "AdminUserPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminUser"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "$ref": "#/components/schemas/AdminCount"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "id": "123",
+              "displayName": "Tai khoan vi du",
+              "email": "demo@example.invalid",
+              "role": "USER",
+              "status": "ACTIVE",
+              "version": "0",
+              "createdAt": "2026-12-12T05:00:00Z",
+              "updatedAt": "2026-12-12T05:00:00Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalElements": "1",
+          "totalPages": 1
+        }
+      },
+      "AdminStatusInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "reason"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/AdminVersion"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Trimmed reason, 1..500 Unicode code points. Do not enter credentials or private financial data."
+          }
+        },
+        "example": {
+          "version": "0",
+          "reason": "Kiem tra tai khoan demo"
+        }
+      },
+      "AdminAuditPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAudit"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "$ref": "#/components/schemas/AdminCount"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "id": "1",
+              "actorId": "5",
+              "targetUserId": "123",
+              "action": "USER_LOCKED",
+              "reason": "Kiem tra tai khoan demo",
+              "previousStatus": "ACTIVE",
+              "newStatus": "LOCKED",
+              "traceId": "example-trace",
+              "createdAt": "2026-12-12T05:00:00Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalElements": "1",
+          "totalPages": 1
+        }
+      },
+      "AdminAudit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "actorId",
+          "targetUserId",
+          "action",
+          "reason",
+          "previousStatus",
+          "newStatus",
+          "traceId",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "actorId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "targetUserId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+            "example": "1",
+            "nullable": true
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ADMIN_GRANTED",
+              "USER_LOCKED",
+              "USER_UNLOCKED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "previousStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LOCKED",
+              null
+            ],
+            "nullable": true
+          },
+          "newStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "LOCKED",
+              null
+            ],
+            "nullable": true
+          },
+          "traceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "id": "1",
+          "actorId": "5",
+          "targetUserId": "123",
+          "action": "USER_LOCKED",
+          "reason": "Kiem tra tai khoan demo",
+          "previousStatus": "ACTIVE",
+          "newStatus": "LOCKED",
+          "traceId": "example-trace",
+          "createdAt": "2026-12-12T05:00:00Z"
+        }
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "HTTP 400. Examples of codes: INVALID_REQUEST, INVALID_DATE_FORMAT. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INVALID_REQUEST": {
+                "value": {
+                  "code": "INVALID_REQUEST",
+                  "message": "Mock error: INVALID_REQUEST",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "INVALID_DATE_FORMAT": {
+                "value": {
+                  "code": "INVALID_DATE_FORMAT",
+                  "message": "Mock error: INVALID_DATE_FORMAT",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "HTTP 401. Examples of codes: INVALID_CREDENTIALS, TOKEN_EXPIRED, INVALID_TOKEN, SESSION_EXPIRED, SESSION_REVOKED, REFRESH_REUSE_DETECTED. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INVALID_CREDENTIALS": {
+                "value": {
+                  "code": "INVALID_CREDENTIALS",
+                  "message": "Mock error: INVALID_CREDENTIALS",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "TOKEN_EXPIRED": {
+                "value": {
+                  "code": "TOKEN_EXPIRED",
+                  "message": "Mock error: TOKEN_EXPIRED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "INVALID_TOKEN": {
+                "value": {
+                  "code": "INVALID_TOKEN",
+                  "message": "Mock error: INVALID_TOKEN",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "SESSION_EXPIRED": {
+                "value": {
+                  "code": "SESSION_EXPIRED",
+                  "message": "Mock error: SESSION_EXPIRED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "SESSION_REVOKED": {
+                "value": {
+                  "code": "SESSION_REVOKED",
+                  "message": "Mock error: SESSION_REVOKED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "REFRESH_REUSE_DETECTED": {
+                "value": {
+                  "code": "REFRESH_REUSE_DETECTED",
+                  "message": "Mock error: REFRESH_REUSE_DETECTED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "HTTP 429. Examples of codes: RATE_LIMITED. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          },
+          "Retry-After": {
+            "description": "Seconds to wait before retry; do not blindly retry refresh.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 60
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "RATE_LIMITED": {
+                "value": {
+                  "code": "RATE_LIMITED",
+                  "message": "Mock error: RATE_LIMITED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "HTTP 500. Examples of codes: INTERNAL_ERROR. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INTERNAL_ERROR": {
+                "value": {
+                  "code": "INTERNAL_ERROR",
+                  "message": "Mock error: INTERNAL_ERROR",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "HTTP 403. Examples of codes: ACCESS_DENIED. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "ACCESS_DENIED": {
+                "value": {
+                  "code": "ACCESS_DENIED",
+                  "message": "Mock error: ACCESS_DENIED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "HTTP 404. Examples of codes: RESOURCE_NOT_FOUND. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "RESOURCE_NOT_FOUND": {
+                "value": {
+                  "code": "RESOURCE_NOT_FOUND",
+                  "message": "Mock error: RESOURCE_NOT_FOUND",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Account changed. Reload before trying again.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "CONCURRENT_MODIFICATION": {
+                "value": {
+                  "code": "CONCURRENT_MODIFICATION",
+                  "message": "Account changed. Reload before trying again.",
+                  "fieldErrors": [],
+                  "traceId": "example-trace"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "Use application/json.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INVALID_REQUEST": {
+                "value": {
+                  "code": "INVALID_REQUEST",
+                  "message": "Use application/json.",
+                  "fieldErrors": [],
+                  "traceId": "example-trace"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-release-status": "implemented-local",
+  "x-scope-approval": "AD01-AD07 confirmed by project owner; A03/A04 requested 2026-12-12"
+}

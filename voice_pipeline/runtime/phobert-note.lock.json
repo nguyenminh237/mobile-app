@@ -1,0 +1,23 @@
+{
+  "version": "phobert-note-pre-accent-v1",
+  "model": {
+    "added_tokens.json": "6887f87ac991379ea91aedb4dd5e1af4f6ee38693ec0ca1c2b6209559ce283d8",
+    "bpe.codes": "9dfe53fb8abbddd3387da99641c36e00bee757a3679aad9cf0a7cdc4b30f6ef8",
+    "config.json": "cab2354a3ba801fd1e282f7275a078018b3111c4746d187420535daf80fbaba7",
+    "model.safetensors": "6c38da70ccab3cbe3e68dcb0e8a904c0b019202b44cfa5892608c37791b976f4",
+    "note-inference-config.json": "8ba8b59dad26de2dc271ceab9fd50fc3bef833bd767b0ff29ec31aaf00d49d25",
+    "special_tokens_map.json": "eaf93cc0da3f87f0b8b13b433234465ee99aede80e008704ea480062035c2cee",
+    "tokenizer_config.json": "514cb6d69a1d26d08cd84c5bcdaef7aa49359b3eae04f4b9b5a3dac010d0e0c1",
+    "vocab.txt": "dffd7543c401fb6567253ae7c3313004532c33d062525250049c616544bad777"
+  },
+  "segmenter": {
+    "VnCoreNLP-1.2.jar": "9e2811cdbc2ddfc71d04be5dc36e185c88dcd1ad4d5d69e4ff2e1369dccf7793",
+    "models/wordsegmenter/vi-vocab": "0a47c5b55bbce163029d37730a67b9479740388695c29c106c112b815613eaa5",
+    "models/wordsegmenter/wordsegmenter.rdr": "9e62f96bd93e37a24f364238e8d8ae986fa5dad6dbc9f4eae622ab3651b7fa06"
+  },
+  "tools": {
+    "phobert_note_alignment.py": "392d8eff65d5b1cf394bef5309c7a728283f4fb1d899633b88b30dce492c80b3",
+    "note_word_decoder.py": "8aa47b18c9c2593832d7497092198eec6c25ace2df6e555d1798a6ecf901463b",
+    "predict_phobert_note.py": "08163d6afbd16d36cba18309f2ad5596955fcecbe755ea17fb0c996ea4b3ef62"
+  }
+}

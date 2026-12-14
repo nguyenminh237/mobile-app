@@ -1,0 +1,5350 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DACN2 Personal Finance API",
+    "version": "1.1.0",
+    "description": "Contract v1.1.0. T01-T09 implemented locally; T10 supports configurable stub503 or Groq STT + structured LLM draft adapter. Live Groq/account/mobile verification remains pending. 31 operations; no schema/path/status/security changes. No staging URL or credentials."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Relative to caller-configured host; not a deployed staging URL."
+    }
+  ],
+  "tags": [
+    {
+      "name": "auth",
+      "description": "Implemented at T04; authenticated profile and session lifecycle"
+    },
+    {
+      "name": "user",
+      "description": "Implemented at T04; authenticated profile and session lifecycle"
+    },
+    {
+      "name": "category",
+      "description": "Implemented at T05; see documents/backend/T05_WALLETS.md"
+    },
+    {
+      "name": "wallet",
+      "description": "Implemented at T05; see documents/backend/T05_WALLETS.md"
+    },
+    {
+      "name": "transaction",
+      "description": "Implemented at T06: income/expense CRUD, filters/paging, financial locks and idempotency."
+    },
+    {
+      "name": "saving",
+      "description": "Implemented at T08: goals in owned savings wallets, append-only allocation/release, archive and dynamic progress/status."
+    },
+    {
+      "name": "transfer",
+      "description": "Implemented at T07: atomic append-only transfers and paginated history."
+    },
+    {
+      "name": "report",
+      "description": "Activity timeline implemented at T07; overview and monthly/category reports implemented at T09."
+    },
+    {
+      "name": "voice",
+      "description": "Draft-only voice API. VOICE_PROVIDER=stub returns503; groq calls STT then LLM when configured. No automatic financial writes. Live provider quality not yet verified."
+    },
+    {
+      "name": "health",
+      "description": "Existing technical endpoint"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "register",
+        "summary": "Register without automatically logging in",
+        "description": "No default wallet is created. Duplicate normalized email returns 409 EMAIL_ALREADY_EXISTS.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                },
+                "example": {
+                  "id": "1",
+                  "displayName": "Demo User",
+                  "email": "demo@example.invalid",
+                  "walletSetupRequired": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterInput"
+              },
+              "example": {
+                "displayName": "Demo User",
+                "email": "demo@example.invalid",
+                "password": "mock-password-only"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "login",
+        "summary": "Create a new login session",
+        "description": "Invalid email/password share INVALID_CREDENTIALS. Each successful login creates a separate session. Rate limit thresholds remain configurable at T04.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                },
+                "example": {
+                  "accessToken": "mock-access-not-a-real-token",
+                  "refreshToken": "mock-refresh-not-a-real-token",
+                  "tokenType": "Bearer",
+                  "expiresIn": 900,
+                  "sessionExpiresAt": "2026-11-22T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginInput"
+              },
+              "example": {
+                "email": "demo@example.invalid",
+                "password": "mock-password-only"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "refresh",
+        "summary": "Rotate refresh token",
+        "description": "No Bearer required. Single-flight on mobile. Consumed token reuse revokes session; a lost successful response must not be blindly retried. Session absolute expiry is not extended.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                },
+                "example": {
+                  "accessToken": "mock-access-not-a-real-token",
+                  "refreshToken": "mock-refresh-not-a-real-token",
+                  "tokenType": "Bearer",
+                  "expiresIn": 900,
+                  "sessionExpiresAt": "2026-11-22T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshInput"
+              },
+              "example": {
+                "refreshToken": "mock-refresh-not-a-real-token"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "logout",
+        "summary": "Revoke current authenticated session",
+        "description": "No request body; revokes only current session. Subsequent requests from it are rejected. No token appears in URL.",
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04"
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "user"
+        ],
+        "operationId": "getMe",
+        "summary": "Get profile and wallet setup flag",
+        "description": "Get profile and wallet setup flag",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
+                },
+                "example": {
+                  "id": "1",
+                  "displayName": "Demo User",
+                  "email": "demo@example.invalid",
+                  "walletSetupRequired": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t04"
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "tags": [
+          "category"
+        ],
+        "operationId": "listCategories",
+        "summary": "List system categories",
+        "description": "List system categories",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "code": "FOOD",
+                      "type": "EXPENSE",
+                      "label": "Ăn uống"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t05",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TransactionType"
+          }
+        ]
+      }
+    },
+    "/api/v1/wallets": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "operationId": "createWallet",
+        "summary": "Create a wallet",
+        "description": "VND only; no ownerId, currency or computed balances accepted. openingBalance and kind cannot be changed by PATCH. Close only when balance=allocated=0; retain history. Confirmed in v1 freeze on 2026-11-18.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                },
+                "example": {
+                  "id": "1",
+                  "name": "BIDV",
+                  "currency": "VND",
+                  "openingBalance": "300000",
+                  "balance": "300000",
+                  "allocated": "0",
+                  "available": "300000",
+                  "closedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z",
+                  "kind": "REGULAR"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t05",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletInput"
+              },
+              "example": {
+                "name": "BIDV",
+                "kind": "REGULAR",
+                "openingBalance": "300000"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "operationId": "listWallets",
+        "summary": "List wallets without pagination",
+        "description": "List wallets without pagination",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "1",
+                      "name": "BIDV",
+                      "currency": "VND",
+                      "openingBalance": "300000",
+                      "balance": "300000",
+                      "allocated": "0",
+                      "available": "300000",
+                      "closedAt": null,
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z",
+                      "kind": "REGULAR"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t05",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncludeClosed"
+          }
+        ]
+      }
+    },
+    "/api/v1/wallets/{id}": {
+      "get": {
+        "tags": [
+          "wallet"
+        ],
+        "operationId": "getWallet",
+        "summary": "Get owned wallet",
+        "description": "Get owned wallet",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                },
+                "example": {
+                  "id": "1",
+                  "name": "BIDV",
+                  "currency": "VND",
+                  "openingBalance": "300000",
+                  "balance": "300000",
+                  "allocated": "0",
+                  "available": "300000",
+                  "closedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z",
+                  "kind": "REGULAR"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t05",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "wallet"
+        ],
+        "operationId": "updateWallet",
+        "summary": "Rename wallet with optimistic version",
+        "description": "Rename wallet with optimistic version",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                },
+                "example": {
+                  "id": "1",
+                  "name": "BIDV",
+                  "currency": "VND",
+                  "openingBalance": "300000",
+                  "balance": "300000",
+                  "allocated": "0",
+                  "available": "300000",
+                  "closedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z",
+                  "kind": "REGULAR"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t05",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalletUpdateInput"
+              },
+              "example": {
+                "name": "BIDV mới",
+                "version": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/wallets/{id}/close": {
+      "post": {
+        "tags": [
+          "wallet"
+        ],
+        "operationId": "closeWallet",
+        "summary": "Close an empty wallet",
+        "description": "Requires balance=0 and allocated=0; retain history. No hard delete.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletResponse"
+                },
+                "example": {
+                  "id": "1",
+                  "name": "BIDV",
+                  "currency": "VND",
+                  "openingBalance": "300000",
+                  "balance": "300000",
+                  "allocated": "0",
+                  "available": "300000",
+                  "closedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z",
+                  "kind": "REGULAR"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t05",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              },
+              "example": {
+                "version": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/transactions": {
+      "post": {
+        "tags": [
+          "transaction"
+        ],
+        "operationId": "createTransaction",
+        "summary": "Create income or expense",
+        "description": "Create income or expense",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                },
+                "example": {
+                  "walletId": "1",
+                  "type": "EXPENSE",
+                  "amount": "50000",
+                  "categoryCode": "FOOD",
+                  "occurredOn": "2026-11-15",
+                  "note": "Ăn trưa",
+                  "source": "MANUAL",
+                  "id": "10",
+                  "categoryLabel": "Ăn uống",
+                  "walletName": "BIDV",
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t06",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionInput"
+              },
+              "example": {
+                "walletId": "1",
+                "type": "EXPENSE",
+                "amount": "50000",
+                "categoryCode": "FOOD",
+                "occurredOn": "2026-11-15",
+                "note": "Ăn trưa",
+                "source": "MANUAL"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "transaction"
+        ],
+        "operationId": "listTransactions",
+        "summary": "List transactions",
+        "description": "Only non-deleted records. Sort occurredOn DESC, id DESC; no arbitrary sort input. Empty list returns items=[].",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "walletId": "1",
+                      "type": "EXPENSE",
+                      "amount": "50000",
+                      "categoryCode": "FOOD",
+                      "occurredOn": "2026-11-15",
+                      "note": "Ăn trưa",
+                      "source": "MANUAL",
+                      "id": "10",
+                      "categoryLabel": "Ăn uống",
+                      "walletName": "BIDV",
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z"
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": "1",
+                  "totalPages": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t06",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          },
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/To"
+          },
+          {
+            "$ref": "#/components/parameters/WalletId"
+          },
+          {
+            "$ref": "#/components/parameters/TransactionType"
+          },
+          {
+            "$ref": "#/components/parameters/CategoryCode"
+          }
+        ]
+      }
+    },
+    "/api/v1/transactions/{id}": {
+      "get": {
+        "tags": [
+          "transaction"
+        ],
+        "operationId": "getTransaction",
+        "summary": "Get owned transaction",
+        "description": "Get owned transaction",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                },
+                "example": {
+                  "walletId": "1",
+                  "type": "EXPENSE",
+                  "amount": "50000",
+                  "categoryCode": "FOOD",
+                  "occurredOn": "2026-11-15",
+                  "note": "Ăn trưa",
+                  "source": "MANUAL",
+                  "id": "10",
+                  "categoryLabel": "Ăn uống",
+                  "walletName": "BIDV",
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t06",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "transaction"
+        ],
+        "operationId": "updateTransaction",
+        "summary": "Replace transaction form fields with version",
+        "description": "All form fields required, including note (nullable). source is immutable and must not be sent. Changing wallet checks old and new wallet balances atomically.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionResponse"
+                },
+                "example": {
+                  "walletId": "1",
+                  "type": "EXPENSE",
+                  "amount": "50000",
+                  "categoryCode": "FOOD",
+                  "occurredOn": "2026-11-15",
+                  "note": "Ăn trưa",
+                  "source": "MANUAL",
+                  "id": "10",
+                  "categoryLabel": "Ăn uống",
+                  "walletName": "BIDV",
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t06",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionUpdateInput"
+              },
+              "example": {
+                "walletId": "1",
+                "type": "EXPENSE",
+                "amount": "50000",
+                "categoryCode": "FOOD",
+                "occurredOn": "2026-11-15",
+                "note": "Ăn trưa",
+                "version": 0
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "transaction"
+        ],
+        "operationId": "deleteTransaction",
+        "summary": "Soft delete transaction with version",
+        "description": "Insufficient resulting available balance returns 409. A second deletion returns 404; no request body.",
+        "responses": {
+          "204": {
+            "description": "No content",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t06",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "$ref": "#/components/parameters/Version"
+          }
+        ]
+      }
+    },
+    "/api/v1/goals": {
+      "post": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "createGoal",
+        "summary": "Create a goal in one savings wallet",
+        "description": "Create a goal in one savings wallet",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                },
+                "example": {
+                  "id": "30",
+                  "walletId": "4",
+                  "walletName": "Tiết kiệm",
+                  "name": "Mua laptop",
+                  "targetAmount": "20000000",
+                  "currentAmount": "400000",
+                  "remainingAmount": "19600000",
+                  "availableInWallet": "400000",
+                  "deadline": "2027-11-15",
+                  "status": "ACTIVE",
+                  "progressPercent": 2,
+                  "archivedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalInput"
+              },
+              "example": {
+                "walletId": "4",
+                "name": "Mua laptop",
+                "targetAmount": "20000000",
+                "deadline": "2027-11-15"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "listGoals",
+        "summary": "List goals without pagination",
+        "description": "List goals without pagination",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalList"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "30",
+                      "walletId": "4",
+                      "walletName": "Tiết kiệm",
+                      "name": "Mua laptop",
+                      "targetAmount": "20000000",
+                      "currentAmount": "400000",
+                      "remainingAmount": "19600000",
+                      "availableInWallet": "400000",
+                      "deadline": "2027-11-15",
+                      "status": "ACTIVE",
+                      "progressPercent": 2,
+                      "archivedAt": null,
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IncludeArchived"
+          }
+        ]
+      }
+    },
+    "/api/v1/goals/{id}": {
+      "get": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "getGoal",
+        "summary": "Get owned goal",
+        "description": "Get owned goal",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                },
+                "example": {
+                  "id": "30",
+                  "walletId": "4",
+                  "walletName": "Tiết kiệm",
+                  "name": "Mua laptop",
+                  "targetAmount": "20000000",
+                  "currentAmount": "400000",
+                  "remainingAmount": "19600000",
+                  "availableInWallet": "400000",
+                  "deadline": "2027-11-15",
+                  "status": "ACTIVE",
+                  "progressPercent": 2,
+                  "archivedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "updateGoal",
+        "summary": "Update goal form with version",
+        "description": "Update goal form with version",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                },
+                "example": {
+                  "id": "30",
+                  "walletId": "4",
+                  "walletName": "Tiết kiệm",
+                  "name": "Mua laptop",
+                  "targetAmount": "20000000",
+                  "currentAmount": "400000",
+                  "remainingAmount": "19600000",
+                  "availableInWallet": "400000",
+                  "deadline": "2027-11-15",
+                  "status": "ACTIVE",
+                  "progressPercent": 2,
+                  "archivedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalUpdateInput"
+              },
+              "example": {
+                "name": "Mua laptop",
+                "targetAmount": "20000000",
+                "deadline": "2027-11-15",
+                "version": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/goals/{id}/archive": {
+      "post": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "archiveGoal",
+        "summary": "Archive a goal with zero net allocation",
+        "description": "Archive a goal with zero net allocation",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                },
+                "example": {
+                  "id": "30",
+                  "walletId": "4",
+                  "walletName": "Tiết kiệm",
+                  "name": "Mua laptop",
+                  "targetAmount": "20000000",
+                  "currentAmount": "400000",
+                  "remainingAmount": "19600000",
+                  "availableInWallet": "400000",
+                  "deadline": "2027-11-15",
+                  "status": "ACTIVE",
+                  "progressPercent": 2,
+                  "archivedAt": null,
+                  "version": 0,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              },
+              "example": {
+                "version": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/goals/{id}/entries": {
+      "post": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "createGoalEntry",
+        "summary": "Allocate or release a delta within the goal wallet",
+        "description": "Allocate or release a delta within the goal wallet",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalEntryResponse"
+                },
+                "example": {
+                  "id": "40",
+                  "goalId": "30",
+                  "walletId": "4",
+                  "type": "ALLOCATE",
+                  "amount": "400000",
+                  "note": null,
+                  "createdAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoalEntryInput"
+              },
+              "example": {
+                "type": "ALLOCATE",
+                "amount": "400000",
+                "note": null
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "listGoalEntries",
+        "summary": "List goal allocation history",
+        "description": "Sort createdAt DESC, id DESC. Entries are append-only; no update/delete endpoints.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalEntryPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "40",
+                      "goalId": "30",
+                      "walletId": "4",
+                      "type": "ALLOCATE",
+                      "amount": "400000",
+                      "note": null,
+                      "createdAt": "2026-11-15T02:00:00Z"
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": "1",
+                  "totalPages": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          }
+        ]
+      }
+    },
+    "/api/v1/transfers": {
+      "post": {
+        "tags": [
+          "transfer"
+        ],
+        "operationId": "createTransfer",
+        "summary": "Transfer available funds between two owned wallets",
+        "description": "Transfer available funds between two owned wallets",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResponse"
+                },
+                "example": {
+                  "sourceWalletId": "2",
+                  "destinationWalletId": "1",
+                  "amount": "100000",
+                  "occurredOn": "2026-11-15",
+                  "note": "Chuyển tiền giữa ví",
+                  "id": "20",
+                  "createdAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t07",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferInput"
+              },
+              "example": {
+                "sourceWalletId": "2",
+                "destinationWalletId": "1",
+                "amount": "100000",
+                "occurredOn": "2026-11-15",
+                "note": "Chuyển tiền giữa ví"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "transfer"
+        ],
+        "operationId": "listTransfers",
+        "summary": "List transfers",
+        "description": "Read/create only in MVP; append-only transfers, no update/delete. Correct mistakes with a reverse transfer subject to available balance. Fixed sort: occurredOn DESC, id DESC; no client sort parameter. Confirmed in v1 freeze on 2026-11-18.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "sourceWalletId": "2",
+                      "destinationWalletId": "1",
+                      "amount": "100000",
+                      "occurredOn": "2026-11-15",
+                      "note": "Chuyển tiền giữa ví",
+                      "id": "20",
+                      "createdAt": "2026-11-15T02:00:00Z"
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": "1",
+                  "totalPages": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t07",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          },
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/To"
+          },
+          {
+            "$ref": "#/components/parameters/WalletId"
+          }
+        ]
+      }
+    },
+    "/api/v1/activities": {
+      "get": {
+        "tags": [
+          "report"
+        ],
+        "operationId": "listActivities",
+        "summary": "List combined income, expense and transfers",
+        "description": "Read model: each non-deleted transaction once, each transfer once; exclude goal allocations. Sort occurredOn DESC, createdAt DESC, kind ASC, recordId DESC. No new activity table.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "kind": "TRANSFER",
+                      "record": {
+                        "sourceWalletId": "2",
+                        "destinationWalletId": "1",
+                        "amount": "100000",
+                        "occurredOn": "2026-11-15",
+                        "note": "Chuyển tiền giữa ví",
+                        "id": "20",
+                        "createdAt": "2026-11-15T02:00:00Z"
+                      }
+                    }
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "totalElements": "1",
+                  "totalPages": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t07",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/Size"
+          },
+          {
+            "$ref": "#/components/parameters/From"
+          },
+          {
+            "$ref": "#/components/parameters/To"
+          },
+          {
+            "$ref": "#/components/parameters/WalletId"
+          },
+          {
+            "$ref": "#/components/parameters/ActivityKind"
+          }
+        ]
+      }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "tags": [
+          "report"
+        ],
+        "operationId": "getOverview",
+        "summary": "Get current wallet balances and selected month summary",
+        "description": "Current balances across all owned wallets (including closed history), selected month summary, and latest five live income/expense transactions across all history sorted occurredOn DESC,id DESC. Recent scope confirmed by user 2026-11-28. One consistent snapshot.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewResponse"
+                },
+                "example": {
+                  "totals": {
+                    "balance": "1000000",
+                    "allocated": "0",
+                    "available": "1000000",
+                    "currency": "VND"
+                  },
+                  "wallets": [
+                    {
+                      "id": "1",
+                      "name": "BIDV",
+                      "currency": "VND",
+                      "openingBalance": "300000",
+                      "balance": "300000",
+                      "allocated": "0",
+                      "available": "300000",
+                      "closedAt": null,
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z",
+                      "kind": "REGULAR"
+                    },
+                    {
+                      "id": "2",
+                      "name": "MB Bank",
+                      "currency": "VND",
+                      "openingBalance": "500000",
+                      "balance": "500000",
+                      "allocated": "0",
+                      "available": "500000",
+                      "closedAt": null,
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z",
+                      "kind": "REGULAR"
+                    },
+                    {
+                      "id": "3",
+                      "name": "Tiền mặt",
+                      "currency": "VND",
+                      "openingBalance": "200000",
+                      "balance": "200000",
+                      "allocated": "0",
+                      "available": "200000",
+                      "closedAt": null,
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z",
+                      "kind": "REGULAR"
+                    },
+                    {
+                      "id": "4",
+                      "name": "Tiết kiệm",
+                      "kind": "SAVINGS",
+                      "currency": "VND",
+                      "openingBalance": "0",
+                      "balance": "0",
+                      "allocated": "0",
+                      "available": "0",
+                      "closedAt": null,
+                      "version": 0,
+                      "createdAt": "2026-11-15T02:00:00Z",
+                      "updatedAt": "2026-11-15T02:00:00Z"
+                    }
+                  ],
+                  "monthSummary": {
+                    "month": "2026-11",
+                    "income": "0",
+                    "expense": "0",
+                    "net": "0"
+                  },
+                  "recentTransactions": []
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "x-implementation-status": "implemented-t09",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Month"
+          }
+        ]
+      }
+    },
+    "/api/v1/reports/monthly": {
+      "get": {
+        "tags": [
+          "report"
+        ],
+        "operationId": "getMonthlyReport",
+        "summary": "Get monthly income and expense report",
+        "description": "Get monthly income and expense report",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyReport"
+                },
+                "example": {
+                  "month": "2026-11",
+                  "walletId": null,
+                  "income": "0",
+                  "expense": "50000",
+                  "net": "-50000",
+                  "expenseByCategory": [
+                    {
+                      "categoryCode": "FOOD",
+                      "label": "Ăn uống",
+                      "amount": "50000",
+                      "percentage": 100
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        },
+        "x-implementation-status": "implemented-t09",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Month"
+          },
+          {
+            "$ref": "#/components/parameters/WalletId"
+          }
+        ]
+      }
+    },
+    "/api/v1/voice/parse": {
+      "post": {
+        "tags": [
+          "voice"
+        ],
+        "operationId": "parseVoice",
+        "summary": "Parse audio into a draft only",
+        "description": "Draft-only endpoint. Default VOICE_PROVIDER=stub returns503 VOICE_UNAVAILABLE. Set groq with a backend-only API key for Groq STT then structured LLM extraction; backend validates and derives draft status. Live provider/account/recording quality remains unverified. WAV RIFF PCM16 little-endian mono16kHz, <=30seconds, file<=10MiB/request<=11MiB. MIME audio/wav, audio/x-wav, audio/wave. Confirmation writes separately through existing financial APIs; never auto-create a transaction.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceDraft"
+                },
+                "example": {
+                  "draftId": "17c2d7fb-145c-4e14-b6e5-4baa31d04c39",
+                  "status": "READY",
+                  "actionType": "TRANSFER",
+                  "transcript": "Chuyển một trăm nghìn từ MB Bank sang Tiết kiệm",
+                  "transaction": null,
+                  "transfer": {
+                    "sourceWalletId": "2",
+                    "destinationWalletId": "4",
+                    "amount": "100000",
+                    "occurredOn": "2026-11-15",
+                    "note": null
+                  },
+                  "missingFields": [],
+                  "warnings": []
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error504"
+          }
+        },
+        "x-implementation-status": "implemented-t10",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceParseInput"
+              },
+              "example": {
+                "audio": "mock-audio-binary-placeholder"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/actuator/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "operationId": "getHealth",
+        "summary": "Status-only health (implemented in T01)",
+        "description": "Public existing T01 health endpoint, including database readiness. It does not prove business API implementation.",
+        "security": [],
+        "x-implementation-status": "implemented-t01",
+        "responses": {
+          "200": {
+            "description": "UP (or UNKNOWN per Actuator default status mapping)",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "example": {
+                  "status": "UP"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DOWN or OUT_OF_SERVICE. Health errors use status-only shape, not ApiError.",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                },
+                "example": {
+                  "status": "DOWN"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/goals/{id}/restore": {
+      "post": {
+        "tags": [
+          "saving"
+        ],
+        "operationId": "restoreGoal",
+        "summary": "Restore an archived goal",
+        "description": "Requires current version and an active owned SAVINGS wallet. Clears archivedAt without changing ID, wallet, deadline, entries or balances. Past deadline remains valid and status is computed dynamically. Already active with current version is a no-op 200; stale version 409. No Idempotency-Key required.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Trace-Id": {
+                "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "demo-trace-001"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalResponse"
+                },
+                "example": {
+                  "id": "30",
+                  "walletId": "4",
+                  "walletName": "Tiết kiệm",
+                  "name": "Mua laptop",
+                  "targetAmount": "20000000",
+                  "currentAmount": "0",
+                  "remainingAmount": "20000000",
+                  "availableInWallet": "400000",
+                  "deadline": "2027-11-15",
+                  "status": "ACTIVE",
+                  "progressPercent": 0,
+                  "archivedAt": null,
+                  "version": 2,
+                  "createdAt": "2026-11-15T02:00:00Z",
+                  "updatedAt": "2026-11-15T02:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          }
+        },
+        "x-implementation-status": "implemented-t08",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionInput"
+              },
+              "example": {
+                "version": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "HS256 JWT access token with active-session DB check implemented at T04. Only health/register/login/refresh are public."
+      }
+    },
+    "schemas": {
+      "Id": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$",
+        "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+        "example": "1"
+      },
+      "Money": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]{0,18})$",
+        "description": "Nonnegative integer VND response, up to DECIMAL(19,0). Never a JSON number.",
+        "example": "1000000"
+      },
+      "SignedMoney": {
+        "type": "string",
+        "pattern": "^(0|-?[1-9][0-9]{0,18})$",
+        "description": "Signed integer VND aggregate, including negative net.",
+        "example": "-50000"
+      },
+      "InputMoney": {
+        "type": "string",
+        "pattern": "^(0|[1-9][0-9]{0,14})$",
+        "description": "Input VND: 0..999999999999999; no punctuation or leading zeros.",
+        "example": "0"
+      },
+      "PositiveInputMoney": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,14}$",
+        "description": "Input VND: 1..999999999999999.",
+        "example": "50000"
+      },
+      "PositiveMoney": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$",
+        "description": "Positive response amount; aggregation/storage precision is DECIMAL(19,0).",
+        "example": "50000"
+      },
+      "LocalDate": {
+        "type": "string",
+        "format": "date",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+        "description": "Calendar date, project timezone Asia/Ho_Chi_Minh.",
+        "example": "2026-11-15"
+      },
+      "Instant": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+        "description": "UTC RFC3339 timestamp ending in Z.",
+        "example": "2026-11-15T02:00:00Z"
+      },
+      "Month": {
+        "type": "string",
+        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+        "example": "2026-11"
+      },
+      "Version": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Version returned by the last read; stale writes return 409.",
+        "example": 0
+      },
+      "TransactionType": {
+        "type": "string",
+        "enum": [
+          "INCOME",
+          "EXPENSE"
+        ],
+        "example": "EXPENSE"
+      },
+      "ActivityType": {
+        "type": "string",
+        "enum": [
+          "INCOME",
+          "EXPENSE",
+          "TRANSFER"
+        ],
+        "example": "TRANSFER"
+      },
+      "DraftActionType": {
+        "type": "string",
+        "enum": [
+          "INCOME",
+          "EXPENSE",
+          "TRANSFER",
+          "UNKNOWN"
+        ],
+        "example": "UNKNOWN"
+      },
+      "WalletKind": {
+        "type": "string",
+        "enum": [
+          "REGULAR",
+          "SAVINGS"
+        ],
+        "example": "SAVINGS"
+      },
+      "TransactionSource": {
+        "type": "string",
+        "enum": [
+          "MANUAL",
+          "VOICE"
+        ],
+        "example": "MANUAL"
+      },
+      "Note": {
+        "type": "string",
+        "maxLength": 255,
+        "nullable": true,
+        "description": "Omit on create or pass null for no note; PATCH must include it, null clears it.",
+        "example": null
+      },
+      "CategoryCode": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "description": "Stable server category code, e.g. FOOD; unknown code is a business validation error.",
+        "example": "FOOD"
+      },
+      "Null": {
+        "type": "object",
+        "nullable": true,
+        "enum": [
+          null
+        ],
+        "description": "Exactly null.",
+        "example": null
+      },
+      "FieldError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "field": "amount",
+          "code": "POSITIVE_AMOUNT_REQUIRED",
+          "message": "Amount must be positive."
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "fieldErrors",
+          "traceId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string"
+          },
+          "fieldErrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          },
+          "traceId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "description": "Standard application error envelope for MVC, SecurityFilterChain and implemented business operations through T08. Branch by code, never message. Unimplemented operations are identified by x-implementation-status.",
+        "example": {
+          "code": "INSUFFICIENT_AVAILABLE_BALANCE",
+          "message": "Ví không đủ tiền khả dụng.",
+          "fieldErrors": [],
+          "traceId": "demo-trace-001"
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "displayName",
+          "email",
+          "walletSetupRequired"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "walletSetupRequired": {
+            "type": "boolean"
+          }
+        },
+        "example": {
+          "id": "1",
+          "displayName": "Demo User",
+          "email": "demo@example.invalid",
+          "walletSetupRequired": true
+        }
+      },
+      "RegisterInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "displayName",
+          "email",
+          "password"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "1..100 characters after trim."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "description": "Trim and lowercase before uniqueness check."
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 8,
+            "writeOnly": true,
+            "x-max-utf8-bytes": 72,
+            "description": "Do not trim or normalize. Maximum 72 UTF-8 bytes, checked by service (not expressible by maxLength)."
+          }
+        },
+        "example": {
+          "displayName": "Demo User",
+          "email": "demo@example.invalid",
+          "password": "mock-password-only"
+        }
+      },
+      "LoginInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "password"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        },
+        "example": {
+          "email": "demo@example.invalid",
+          "password": "mock-password-only"
+        }
+      },
+      "RefreshInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "refreshToken"
+        ],
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "writeOnly": true
+          }
+        },
+        "example": {
+          "refreshToken": "mock-refresh-not-a-real-token"
+        }
+      },
+      "TokenResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "tokenType",
+          "expiresIn",
+          "sessionExpiresAt"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sessionExpiresAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "description": "Opaque sample tokens are mock values only. Mobile must single-flight refresh and not blindly retry refresh after a lost response.",
+        "example": {
+          "accessToken": "mock-access-not-a-real-token",
+          "refreshToken": "mock-refresh-not-a-real-token",
+          "tokenType": "Bearer",
+          "expiresIn": 900,
+          "sessionExpiresAt": "2026-11-22T02:00:00Z"
+        }
+      },
+      "Category": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "type",
+          "label"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "example": {
+          "code": "FOOD",
+          "type": "EXPENSE",
+          "label": "Ăn uống"
+        }
+      },
+      "WalletResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "currency",
+          "openingBalance",
+          "balance",
+          "allocated",
+          "available",
+          "closedAt",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WalletKind"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "VND"
+            ]
+          },
+          "openingBalance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "allocated": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "available": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "description": "UTC RFC3339 timestamp ending in Z.",
+            "nullable": true
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "id": "1",
+          "name": "BIDV",
+          "currency": "VND",
+          "openingBalance": "300000",
+          "balance": "300000",
+          "allocated": "0",
+          "available": "300000",
+          "closedAt": null,
+          "version": 0,
+          "createdAt": "2026-11-15T02:00:00Z",
+          "updatedAt": "2026-11-15T02:00:00Z",
+          "kind": "REGULAR"
+        }
+      },
+      "WalletInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "openingBalance"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Trim; unique per owner ignoring case."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WalletKind"
+          },
+          "openingBalance": {
+            "$ref": "#/components/schemas/InputMoney"
+          }
+        },
+        "example": {
+          "name": "BIDV",
+          "kind": "REGULAR",
+          "openingBalance": "300000"
+        }
+      },
+      "WalletUpdateInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "example": {
+          "name": "BIDV mới",
+          "version": 0
+        }
+      },
+      "VersionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "example": {
+          "version": 0
+        }
+      },
+      "TransactionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "walletId",
+          "type",
+          "amount",
+          "categoryCode",
+          "occurredOn",
+          "source"
+        ],
+        "properties": {
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "occurredOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TransactionSource"
+          }
+        },
+        "description": "Only INCOME/EXPENSE. occurredOn must be between 1900-01-01 and project-local today; category must match type, wallet must belong to caller and be active.",
+        "example": {
+          "walletId": "1",
+          "type": "EXPENSE",
+          "amount": "50000",
+          "categoryCode": "FOOD",
+          "occurredOn": "2026-11-15",
+          "note": "Ăn trưa",
+          "source": "MANUAL"
+        }
+      },
+      "TransactionUpdateInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "walletId",
+          "type",
+          "amount",
+          "categoryCode",
+          "occurredOn",
+          "note",
+          "version"
+        ],
+        "properties": {
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "occurredOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "example": {
+          "walletId": "1",
+          "type": "EXPENSE",
+          "amount": "50000",
+          "categoryCode": "FOOD",
+          "occurredOn": "2026-11-15",
+          "note": "Ăn trưa",
+          "version": 0
+        }
+      },
+      "TransactionResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "walletId",
+          "type",
+          "amount",
+          "categoryCode",
+          "occurredOn",
+          "note",
+          "source",
+          "id",
+          "categoryLabel",
+          "walletName",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "occurredOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TransactionSource"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "categoryLabel": {
+            "type": "string"
+          },
+          "walletName": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "walletId": "1",
+          "type": "EXPENSE",
+          "amount": "50000",
+          "categoryCode": "FOOD",
+          "occurredOn": "2026-11-15",
+          "note": "Ăn trưa",
+          "source": "MANUAL",
+          "id": "10",
+          "categoryLabel": "Ăn uống",
+          "walletName": "BIDV",
+          "version": 0,
+          "createdAt": "2026-11-15T02:00:00Z",
+          "updatedAt": "2026-11-15T02:00:00Z"
+        }
+      },
+      "TransferInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceWalletId",
+          "destinationWalletId",
+          "amount",
+          "occurredOn"
+        ],
+        "properties": {
+          "sourceWalletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "destinationWalletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "occurredOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "description": "Distinct active wallets of authenticated owner. Available source funds only. No fee; not income/expense. occurredOn: 1900-01-01..project-local today.",
+        "example": {
+          "sourceWalletId": "2",
+          "destinationWalletId": "1",
+          "amount": "100000",
+          "occurredOn": "2026-11-15",
+          "note": "Chuyển tiền giữa ví"
+        }
+      },
+      "TransferResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceWalletId",
+          "destinationWalletId",
+          "amount",
+          "occurredOn",
+          "note",
+          "id",
+          "createdAt"
+        ],
+        "properties": {
+          "sourceWalletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "destinationWalletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "occurredOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "sourceWalletId": "2",
+          "destinationWalletId": "1",
+          "amount": "100000",
+          "occurredOn": "2026-11-15",
+          "note": "Chuyển tiền giữa ví",
+          "id": "20",
+          "createdAt": "2026-11-15T02:00:00Z"
+        }
+      },
+      "GoalInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "walletId",
+          "name",
+          "targetAmount",
+          "deadline"
+        ],
+        "properties": {
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "targetAmount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/LocalDate"
+          }
+        },
+        "description": "walletId is an active owned SAVINGS wallet and is immutable. Deadline today..2100-12-31.",
+        "example": {
+          "walletId": "4",
+          "name": "Mua laptop",
+          "targetAmount": "20000000",
+          "deadline": "2027-11-15"
+        }
+      },
+      "GoalUpdateInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "targetAmount",
+          "deadline",
+          "version"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "targetAmount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          }
+        },
+        "description": "All form fields required. New deadline cannot be in the past or after 2100-12-31. No walletId in update.",
+        "example": {
+          "name": "Mua laptop",
+          "targetAmount": "20000000",
+          "deadline": "2027-11-15",
+          "version": 0
+        }
+      },
+      "GoalResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "walletId",
+          "walletName",
+          "name",
+          "targetAmount",
+          "currentAmount",
+          "remainingAmount",
+          "availableInWallet",
+          "deadline",
+          "status",
+          "progressPercent",
+          "archivedAt",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "walletName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "targetAmount": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "currentAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "remainingAmount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "availableInWallet": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "deadline": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "COMPLETED",
+              "OVERDUE"
+            ]
+          },
+          "progressPercent": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Rounded to 2 decimal places; may exceed 100."
+          },
+          "archivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z$",
+            "description": "UTC RFC3339 timestamp ending in Z.",
+            "nullable": true
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          },
+          "updatedAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "description": "currentAmount is net allocation in this goal, not wallet balance. remainingAmount=max(target-current,0). COMPLETED takes precedence over OVERDUE; archivedAt is independent.",
+        "example": {
+          "id": "30",
+          "walletId": "4",
+          "walletName": "Tiết kiệm",
+          "name": "Mua laptop",
+          "targetAmount": "20000000",
+          "currentAmount": "400000",
+          "remainingAmount": "19600000",
+          "availableInWallet": "400000",
+          "deadline": "2027-11-15",
+          "status": "ACTIVE",
+          "progressPercent": 2,
+          "archivedAt": null,
+          "version": 0,
+          "createdAt": "2026-11-15T02:00:00Z",
+          "updatedAt": "2026-11-15T02:00:00Z"
+        }
+      },
+      "GoalEntryInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "amount"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "ALLOCATE",
+              "RELEASE"
+            ]
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "description": "Append-only allocation delta. Wallet inferred from goal; no walletId or userId accepted. RELEASE cannot exceed this goal net allocation. Neither operation changes income/expense.",
+        "example": {
+          "type": "ALLOCATE",
+          "amount": "400000",
+          "note": null
+        }
+      },
+      "GoalEntryResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "amount",
+          "note",
+          "id",
+          "goalId",
+          "walletId",
+          "createdAt"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "ALLOCATE",
+              "RELEASE"
+            ]
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "goalId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "createdAt": {
+            "$ref": "#/components/schemas/Instant"
+          }
+        },
+        "example": {
+          "id": "40",
+          "goalId": "30",
+          "walletId": "4",
+          "type": "ALLOCATE",
+          "amount": "400000",
+          "note": null,
+          "createdAt": "2026-11-15T02:00:00Z"
+        }
+      },
+      "TransactionActivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "record"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "record": {
+            "$ref": "#/components/schemas/TransactionResponse"
+          }
+        },
+        "description": "kind must equal record.type; this cross-field invariant is enforced by service.",
+        "example": {
+          "kind": "EXPENSE",
+          "record": {
+            "walletId": "1",
+            "type": "EXPENSE",
+            "amount": "50000",
+            "categoryCode": "FOOD",
+            "occurredOn": "2026-11-15",
+            "note": "Ăn trưa",
+            "source": "MANUAL",
+            "id": "10",
+            "categoryLabel": "Ăn uống",
+            "walletName": "BIDV",
+            "version": 0,
+            "createdAt": "2026-11-15T02:00:00Z",
+            "updatedAt": "2026-11-15T02:00:00Z"
+          }
+        }
+      },
+      "TransferActivity": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "record"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TRANSFER"
+            ]
+          },
+          "record": {
+            "$ref": "#/components/schemas/TransferResponse"
+          }
+        },
+        "example": {
+          "kind": "TRANSFER",
+          "record": {
+            "sourceWalletId": "2",
+            "destinationWalletId": "1",
+            "amount": "100000",
+            "occurredOn": "2026-11-15",
+            "note": "Chuyển tiền giữa ví",
+            "id": "20",
+            "createdAt": "2026-11-15T02:00:00Z"
+          }
+        }
+      },
+      "ActivityResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TransactionActivity"
+          },
+          {
+            "$ref": "#/components/schemas/TransferActivity"
+          }
+        ],
+        "example": {
+          "kind": "TRANSFER",
+          "record": {
+            "sourceWalletId": "2",
+            "destinationWalletId": "1",
+            "amount": "100000",
+            "occurredOn": "2026-11-15",
+            "note": "Chuyển tiền giữa ví",
+            "id": "20",
+            "createdAt": "2026-11-15T02:00:00Z"
+          }
+        }
+      },
+      "CategoryList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Category"
+            }
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "code": "FOOD",
+              "type": "EXPENSE",
+              "label": "Ăn uống"
+            }
+          ]
+        }
+      },
+      "WalletList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletResponse"
+            }
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "id": "1",
+              "name": "BIDV",
+              "currency": "VND",
+              "openingBalance": "300000",
+              "balance": "300000",
+              "allocated": "0",
+              "available": "300000",
+              "closedAt": null,
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z",
+              "kind": "REGULAR"
+            }
+          ]
+        }
+      },
+      "GoalList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalResponse"
+            }
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "id": "30",
+              "walletId": "4",
+              "walletName": "Tiết kiệm",
+              "name": "Mua laptop",
+              "targetAmount": "20000000",
+              "currentAmount": "400000",
+              "remainingAmount": "19600000",
+              "availableInWallet": "400000",
+              "deadline": "2027-11-15",
+              "status": "ACTIVE",
+              "progressPercent": 2,
+              "archivedAt": null,
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z"
+            }
+          ]
+        }
+      },
+      "TransactionPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "walletId": "1",
+              "type": "EXPENSE",
+              "amount": "50000",
+              "categoryCode": "FOOD",
+              "occurredOn": "2026-11-15",
+              "note": "Ăn trưa",
+              "source": "MANUAL",
+              "id": "10",
+              "categoryLabel": "Ăn uống",
+              "walletName": "BIDV",
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalElements": "1",
+          "totalPages": 1
+        }
+      },
+      "TransferPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransferResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "sourceWalletId": "2",
+              "destinationWalletId": "1",
+              "amount": "100000",
+              "occurredOn": "2026-11-15",
+              "note": "Chuyển tiền giữa ví",
+              "id": "20",
+              "createdAt": "2026-11-15T02:00:00Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalElements": "1",
+          "totalPages": 1
+        }
+      },
+      "GoalEntryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalEntryResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "id": "40",
+              "goalId": "30",
+              "walletId": "4",
+              "type": "ALLOCATE",
+              "amount": "400000",
+              "note": null,
+              "createdAt": "2026-11-15T02:00:00Z"
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalElements": "1",
+          "totalPages": 1
+        }
+      },
+      "ActivityPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "page",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "totalElements": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "totalPages": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "example": {
+          "items": [
+            {
+              "kind": "TRANSFER",
+              "record": {
+                "sourceWalletId": "2",
+                "destinationWalletId": "1",
+                "amount": "100000",
+                "occurredOn": "2026-11-15",
+                "note": "Chuyển tiền giữa ví",
+                "id": "20",
+                "createdAt": "2026-11-15T02:00:00Z"
+              }
+            }
+          ],
+          "page": 0,
+          "size": 20,
+          "totalElements": "1",
+          "totalPages": 1
+        }
+      },
+      "ExpenseCategoryTotal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "categoryCode",
+          "label",
+          "amount",
+          "percentage"
+        ],
+        "properties": {
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "label": {
+            "type": "string"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "percentage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Rounded to 2 decimals; category percentages may sum slightly above/below 100."
+          }
+        },
+        "example": {
+          "categoryCode": "FOOD",
+          "label": "Ăn uống",
+          "amount": "50000",
+          "percentage": 100
+        }
+      },
+      "MonthSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "month",
+          "income",
+          "expense",
+          "net"
+        ],
+        "properties": {
+          "month": {
+            "$ref": "#/components/schemas/Month"
+          },
+          "income": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expense": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/SignedMoney"
+          }
+        },
+        "example": {
+          "month": "2026-11",
+          "income": "0",
+          "expense": "50000",
+          "net": "-50000"
+        }
+      },
+      "MonthlyReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "month",
+          "walletId",
+          "income",
+          "expense",
+          "net",
+          "expenseByCategory"
+        ],
+        "properties": {
+          "month": {
+            "$ref": "#/components/schemas/Month"
+          },
+          "walletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+            "nullable": true
+          },
+          "income": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "expense": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "net": {
+            "$ref": "#/components/schemas/SignedMoney"
+          },
+          "expenseByCategory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExpenseCategoryTotal"
+            }
+          }
+        },
+        "description": "Sum by occurredOn in project timezone. Excludes opening balances, transfers and goal entries. Empty expense yields empty breakdown.",
+        "example": {
+          "month": "2026-11",
+          "walletId": null,
+          "income": "0",
+          "expense": "50000",
+          "net": "-50000",
+          "expenseByCategory": [
+            {
+              "categoryCode": "FOOD",
+              "label": "Ăn uống",
+              "amount": "50000",
+              "percentage": 100
+            }
+          ]
+        }
+      },
+      "OverviewResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "totals",
+          "wallets",
+          "monthSummary",
+          "recentTransactions"
+        ],
+        "properties": {
+          "totals": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "balance",
+              "allocated",
+              "available",
+              "currency"
+            ],
+            "properties": {
+              "balance": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "allocated": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "available": {
+                "$ref": "#/components/schemas/Money"
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "VND"
+                ]
+              }
+            }
+          },
+          "wallets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WalletResponse"
+            }
+          },
+          "monthSummary": {
+            "$ref": "#/components/schemas/MonthSummary"
+          },
+          "recentTransactions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionResponse"
+            },
+            "maxItems": 5
+          }
+        },
+        "description": "Balances are current, not historical end-of-month. Consistent snapshot across all owned wallets; goal allocations do not add to assets.",
+        "example": {
+          "totals": {
+            "balance": "1000000",
+            "allocated": "0",
+            "available": "1000000",
+            "currency": "VND"
+          },
+          "wallets": [
+            {
+              "id": "1",
+              "name": "BIDV",
+              "currency": "VND",
+              "openingBalance": "300000",
+              "balance": "300000",
+              "allocated": "0",
+              "available": "300000",
+              "closedAt": null,
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z",
+              "kind": "REGULAR"
+            },
+            {
+              "id": "2",
+              "name": "MB Bank",
+              "currency": "VND",
+              "openingBalance": "500000",
+              "balance": "500000",
+              "allocated": "0",
+              "available": "500000",
+              "closedAt": null,
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z",
+              "kind": "REGULAR"
+            },
+            {
+              "id": "3",
+              "name": "Tiền mặt",
+              "currency": "VND",
+              "openingBalance": "200000",
+              "balance": "200000",
+              "allocated": "0",
+              "available": "200000",
+              "closedAt": null,
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z",
+              "kind": "REGULAR"
+            },
+            {
+              "id": "4",
+              "name": "Tiết kiệm",
+              "kind": "SAVINGS",
+              "currency": "VND",
+              "openingBalance": "0",
+              "balance": "0",
+              "allocated": "0",
+              "available": "0",
+              "closedAt": null,
+              "version": 0,
+              "createdAt": "2026-11-15T02:00:00Z",
+              "updatedAt": "2026-11-15T02:00:00Z"
+            }
+          ],
+          "monthSummary": {
+            "month": "2026-11",
+            "income": "0",
+            "expense": "0",
+            "net": "0"
+          },
+          "recentTransactions": []
+        }
+      },
+      "DraftTransaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "walletId",
+          "amount",
+          "categoryCode",
+          "occurredOn",
+          "note"
+        ],
+        "properties": {
+          "walletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$",
+            "description": "Input VND: 1..999999999999999.",
+            "nullable": true
+          },
+          "categoryCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Stable server category code, e.g. FOOD; unknown code is a business validation error.",
+            "nullable": true
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Calendar date, project timezone Asia/Ho_Chi_Minh.",
+            "nullable": true
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "example": {
+          "walletId": null,
+          "amount": null,
+          "categoryCode": null,
+          "occurredOn": null,
+          "note": null
+        }
+      },
+      "DraftTransfer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceWalletId",
+          "destinationWalletId",
+          "amount",
+          "occurredOn",
+          "note"
+        ],
+        "properties": {
+          "sourceWalletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+            "nullable": true
+          },
+          "destinationWalletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.",
+            "nullable": true
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$",
+            "description": "Input VND: 1..999999999999999.",
+            "nullable": true
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Calendar date, project timezone Asia/Ho_Chi_Minh.",
+            "nullable": true
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "example": {
+          "sourceWalletId": null,
+          "destinationWalletId": null,
+          "amount": null,
+          "occurredOn": null,
+          "note": null
+        }
+      },
+      "ReadyDraftTransaction": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "walletId",
+          "amount",
+          "categoryCode",
+          "occurredOn",
+          "note"
+        ],
+        "properties": {
+          "walletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$",
+            "description": "Input VND: 1..999999999999999."
+          },
+          "categoryCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Stable server category code, e.g. FOOD; unknown code is a business validation error."
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Calendar date, project timezone Asia/Ho_Chi_Minh."
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "example": {
+          "walletId": "1",
+          "amount": "50000",
+          "categoryCode": "FOOD",
+          "occurredOn": "2026-11-15",
+          "note": null
+        }
+      },
+      "ReadyDraftTransfer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceWalletId",
+          "destinationWalletId",
+          "amount",
+          "occurredOn",
+          "note"
+        ],
+        "properties": {
+          "sourceWalletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807."
+          },
+          "destinationWalletId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,14}$",
+            "description": "Input VND: 1..999999999999999."
+          },
+          "occurredOn": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Calendar date, project timezone Asia/Ho_Chi_Minh."
+          },
+          "note": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "example": {
+          "sourceWalletId": "2",
+          "destinationWalletId": "4",
+          "amount": "100000",
+          "occurredOn": "2026-11-15",
+          "note": null
+        }
+      },
+      "ReadyTransactionVoiceDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draftId",
+          "status",
+          "actionType",
+          "transcript",
+          "missingFields",
+          "warnings",
+          "transaction",
+          "transfer"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY"
+            ]
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/ReadyDraftTransaction"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/Null"
+          }
+        },
+        "example": {
+          "draftId": "b2e23204-4cfa-4e7c-b339-b350e5cc0a25",
+          "transcript": "Ăn trưa năm mươi nghìn",
+          "warnings": [],
+          "actionType": "EXPENSE",
+          "status": "READY",
+          "missingFields": [],
+          "transaction": {
+            "walletId": "1",
+            "amount": "50000",
+            "categoryCode": "FOOD",
+            "occurredOn": "2026-11-15",
+            "note": null
+          },
+          "transfer": null
+        }
+      },
+      "IncompleteTransactionVoiceDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draftId",
+          "status",
+          "actionType",
+          "transcript",
+          "missingFields",
+          "warnings",
+          "transaction",
+          "transfer"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEEDS_INPUT",
+              "UNSUPPORTED"
+            ]
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "INCOME",
+              "EXPENSE"
+            ]
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/DraftTransaction"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/Null"
+          }
+        },
+        "example": {
+          "draftId": "b2e23204-4cfa-4e7c-b339-b350e5cc0a25",
+          "transcript": "Ăn trưa năm mươi nghìn",
+          "warnings": [],
+          "actionType": "EXPENSE",
+          "status": "NEEDS_INPUT",
+          "missingFields": [
+            "walletId",
+            "amount"
+          ],
+          "transaction": {
+            "walletId": null,
+            "amount": null,
+            "categoryCode": null,
+            "occurredOn": null,
+            "note": null
+          },
+          "transfer": null
+        }
+      },
+      "ReadyTransferVoiceDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draftId",
+          "status",
+          "actionType",
+          "transcript",
+          "missingFields",
+          "warnings",
+          "transaction",
+          "transfer"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY"
+            ]
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "TRANSFER"
+            ]
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 0
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Null"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/ReadyDraftTransfer"
+          }
+        },
+        "example": {
+          "draftId": "17c2d7fb-145c-4e14-b6e5-4baa31d04c39",
+          "status": "READY",
+          "actionType": "TRANSFER",
+          "transcript": "Chuyển một trăm nghìn từ MB Bank sang Tiết kiệm",
+          "transaction": null,
+          "transfer": {
+            "sourceWalletId": "2",
+            "destinationWalletId": "4",
+            "amount": "100000",
+            "occurredOn": "2026-11-15",
+            "note": null
+          },
+          "missingFields": [],
+          "warnings": []
+        }
+      },
+      "IncompleteTransferVoiceDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draftId",
+          "status",
+          "actionType",
+          "transcript",
+          "missingFields",
+          "warnings",
+          "transaction",
+          "transfer"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEEDS_INPUT",
+              "UNSUPPORTED"
+            ]
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "TRANSFER"
+            ]
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Null"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/DraftTransfer"
+          }
+        },
+        "example": {
+          "draftId": "b2e23204-4cfa-4e7c-b339-b350e5cc0a25",
+          "transcript": "Ăn trưa năm mươi nghìn",
+          "warnings": [],
+          "actionType": "TRANSFER",
+          "status": "NEEDS_INPUT",
+          "missingFields": [
+            "sourceWalletId",
+            "destinationWalletId",
+            "amount"
+          ],
+          "transaction": null,
+          "transfer": {
+            "sourceWalletId": null,
+            "destinationWalletId": null,
+            "amount": null,
+            "occurredOn": null,
+            "note": null
+          }
+        }
+      },
+      "UnknownVoiceDraft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draftId",
+          "status",
+          "actionType",
+          "transcript",
+          "missingFields",
+          "warnings",
+          "transaction",
+          "transfer"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "NEEDS_INPUT",
+              "UNSUPPORTED"
+            ]
+          },
+          "actionType": {
+            "type": "string",
+            "enum": [
+              "UNKNOWN"
+            ]
+          },
+          "transcript": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/Null"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/Null"
+          }
+        },
+        "example": {
+          "draftId": "b2e23204-4cfa-4e7c-b339-b350e5cc0a25",
+          "status": "NEEDS_INPUT",
+          "actionType": "UNKNOWN",
+          "transcript": "năm trăm nghìn",
+          "transaction": null,
+          "transfer": null,
+          "missingFields": [
+            "actionType"
+          ],
+          "warnings": [
+            "Cần chọn loại hoạt động trước khi nhập các thông tin còn lại."
+          ]
+        }
+      },
+      "VoiceDraft": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ReadyTransactionVoiceDraft"
+          },
+          {
+            "$ref": "#/components/schemas/IncompleteTransactionVoiceDraft"
+          },
+          {
+            "$ref": "#/components/schemas/ReadyTransferVoiceDraft"
+          },
+          {
+            "$ref": "#/components/schemas/IncompleteTransferVoiceDraft"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownVoiceDraft"
+          }
+        ],
+        "description": "In-memory draft only, never writes financial data. READY still needs explicit user confirmation. UNKNOWN cannot be READY. Wallet hint only applies to income/expense. Transfer needs distinct owned source/destination wallets. WAV PCM16 mono16kHz up to30seconds confirmed2026-11-28.",
+        "example": {
+          "draftId": "17c2d7fb-145c-4e14-b6e5-4baa31d04c39",
+          "status": "READY",
+          "actionType": "TRANSFER",
+          "transcript": "Chuyển một trăm nghìn từ MB Bank sang Tiết kiệm",
+          "transaction": null,
+          "transfer": {
+            "sourceWalletId": "2",
+            "destinationWalletId": "4",
+            "amount": "100000",
+            "occurredOn": "2026-11-15",
+            "note": null
+          },
+          "missingFields": [],
+          "warnings": []
+        }
+      },
+      "VoiceParseInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "audio"
+        ],
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "description": "Required RIFF/WAVE PCM16 little-endian mono16kHz, <=30seconds. MIME audio/wav,audio/x-wav,audio/wave; file<=10MiB, request<=11MiB. Validated from content, not filename."
+          },
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          }
+        },
+        "description": "Multipart form. walletId is optional hint for income/expense, not a substitute for transfer endpoints. Reject fields outside this contract.",
+        "example": {
+          "audio": "mock-audio-binary-placeholder"
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "UP",
+              "DOWN",
+              "OUT_OF_SERVICE",
+              "UNKNOWN"
+            ]
+          }
+        },
+        "description": "Existing T01 status-only health. UP returns 200; DOWN/OUT_OF_SERVICE return 503.",
+        "example": {
+          "status": "UP"
+        }
+      }
+    },
+    "parameters": {
+      "ResourceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "example": "1",
+        "description": "Resource of authenticated owner; nonexistent and foreign resources both return 404."
+      },
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+        },
+        "example": "dbcf3a20-862f-4adc-8d05-7b1df830d239",
+        "description": "UUID v4. Same owner/key/method/path/normalized payload replays original success status/body; changed payload/path returns 409. Keep key when retrying the same create. Not for login/refresh."
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "example": 0
+      },
+      "Size": {
+        "name": "size",
+        "in": "query",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 20
+        },
+        "example": 20
+      },
+      "From": {
+        "name": "from",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/LocalDate"
+        },
+        "example": "2026-11-01",
+        "description": "Inclusive; if both dates supplied, from <= to."
+      },
+      "To": {
+        "name": "to",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/LocalDate"
+        },
+        "example": "2026-11-30",
+        "description": "Inclusive; dates omitted mean no date filter."
+      },
+      "WalletId": {
+        "name": "walletId",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/Id"
+        },
+        "example": "1",
+        "description": "Must belong to caller, else 404. Transfer/activity matches either wallet endpoint."
+      },
+      "TransactionType": {
+        "name": "type",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/TransactionType"
+        },
+        "example": "EXPENSE"
+      },
+      "CategoryCode": {
+        "name": "categoryCode",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/CategoryCode"
+        },
+        "example": "FOOD"
+      },
+      "Month": {
+        "name": "month",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Month"
+        },
+        "example": "2026-11"
+      },
+      "IncludeClosed": {
+        "name": "includeClosed",
+        "in": "query",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        },
+        "example": false
+      },
+      "IncludeArchived": {
+        "name": "includeArchived",
+        "in": "query",
+        "schema": {
+          "type": "boolean",
+          "default": false
+        },
+        "example": false
+      },
+      "ActivityKind": {
+        "name": "kind",
+        "in": "query",
+        "schema": {
+          "$ref": "#/components/schemas/ActivityType"
+        },
+        "example": "TRANSFER"
+      },
+      "Version": {
+        "name": "version",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Version"
+        },
+        "example": 0
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "HTTP 400. Examples of codes: INVALID_REQUEST, INVALID_DATE_FORMAT. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INVALID_REQUEST": {
+                "value": {
+                  "code": "INVALID_REQUEST",
+                  "message": "Mock error: INVALID_REQUEST",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "INVALID_DATE_FORMAT": {
+                "value": {
+                  "code": "INVALID_DATE_FORMAT",
+                  "message": "Mock error: INVALID_DATE_FORMAT",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "HTTP 401. Examples of codes: INVALID_CREDENTIALS, TOKEN_EXPIRED, INVALID_TOKEN, SESSION_EXPIRED, SESSION_REVOKED, REFRESH_REUSE_DETECTED. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INVALID_CREDENTIALS": {
+                "value": {
+                  "code": "INVALID_CREDENTIALS",
+                  "message": "Mock error: INVALID_CREDENTIALS",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "TOKEN_EXPIRED": {
+                "value": {
+                  "code": "TOKEN_EXPIRED",
+                  "message": "Mock error: TOKEN_EXPIRED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "INVALID_TOKEN": {
+                "value": {
+                  "code": "INVALID_TOKEN",
+                  "message": "Mock error: INVALID_TOKEN",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "SESSION_EXPIRED": {
+                "value": {
+                  "code": "SESSION_EXPIRED",
+                  "message": "Mock error: SESSION_EXPIRED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "SESSION_REVOKED": {
+                "value": {
+                  "code": "SESSION_REVOKED",
+                  "message": "Mock error: SESSION_REVOKED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "REFRESH_REUSE_DETECTED": {
+                "value": {
+                  "code": "REFRESH_REUSE_DETECTED",
+                  "message": "Mock error: REFRESH_REUSE_DETECTED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "HTTP 403. Examples of codes: ACCESS_DENIED. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "ACCESS_DENIED": {
+                "value": {
+                  "code": "ACCESS_DENIED",
+                  "message": "Mock error: ACCESS_DENIED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "HTTP 404. Examples of codes: RESOURCE_NOT_FOUND. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "RESOURCE_NOT_FOUND": {
+                "value": {
+                  "code": "RESOURCE_NOT_FOUND",
+                  "message": "Mock error: RESOURCE_NOT_FOUND",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "HTTP 409. Examples of codes: STALE_RESOURCE, INSUFFICIENT_AVAILABLE_BALANCE, IDEMPOTENCY_KEY_REUSED, WALLET_NOT_EMPTY, CONCURRENT_MODIFICATION, EMAIL_ALREADY_EXISTS. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "STALE_RESOURCE": {
+                "value": {
+                  "code": "STALE_RESOURCE",
+                  "message": "Mock error: STALE_RESOURCE",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "INSUFFICIENT_AVAILABLE_BALANCE": {
+                "value": {
+                  "code": "INSUFFICIENT_AVAILABLE_BALANCE",
+                  "message": "Mock error: INSUFFICIENT_AVAILABLE_BALANCE",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "IDEMPOTENCY_KEY_REUSED": {
+                "value": {
+                  "code": "IDEMPOTENCY_KEY_REUSED",
+                  "message": "Mock error: IDEMPOTENCY_KEY_REUSED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "WALLET_NOT_EMPTY": {
+                "value": {
+                  "code": "WALLET_NOT_EMPTY",
+                  "message": "Mock error: WALLET_NOT_EMPTY",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "CONCURRENT_MODIFICATION": {
+                "value": {
+                  "code": "CONCURRENT_MODIFICATION",
+                  "message": "Mock error: CONCURRENT_MODIFICATION",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "EMAIL_ALREADY_EXISTS": {
+                "value": {
+                  "code": "EMAIL_ALREADY_EXISTS",
+                  "message": "Mock error: EMAIL_ALREADY_EXISTS",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "HTTP 422. Examples of codes: INVALID_CATEGORY, CATEGORY_TYPE_MISMATCH, FUTURE_TRANSACTION_DATE. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INVALID_CATEGORY": {
+                "value": {
+                  "code": "INVALID_CATEGORY",
+                  "message": "Mock error: INVALID_CATEGORY",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "CATEGORY_TYPE_MISMATCH": {
+                "value": {
+                  "code": "CATEGORY_TYPE_MISMATCH",
+                  "message": "Mock error: CATEGORY_TYPE_MISMATCH",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              },
+              "FUTURE_TRANSACTION_DATE": {
+                "value": {
+                  "code": "FUTURE_TRANSACTION_DATE",
+                  "message": "Mock error: FUTURE_TRANSACTION_DATE",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "HTTP 413. Examples of codes: AUDIO_TOO_LARGE. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "AUDIO_TOO_LARGE": {
+                "value": {
+                  "code": "AUDIO_TOO_LARGE",
+                  "message": "Mock error: AUDIO_TOO_LARGE",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "HTTP 415. Examples of codes: UNSUPPORTED_AUDIO_FORMAT. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "UNSUPPORTED_AUDIO_FORMAT": {
+                "value": {
+                  "code": "UNSUPPORTED_AUDIO_FORMAT",
+                  "message": "Mock error: UNSUPPORTED_AUDIO_FORMAT",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "HTTP 429. Examples of codes: RATE_LIMITED. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          },
+          "Retry-After": {
+            "description": "Seconds to wait before retry; do not blindly retry refresh.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 60
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "RATE_LIMITED": {
+                "value": {
+                  "code": "RATE_LIMITED",
+                  "message": "Mock error: RATE_LIMITED",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "HTTP 500. Examples of codes: INTERNAL_ERROR. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "INTERNAL_ERROR": {
+                "value": {
+                  "code": "INTERNAL_ERROR",
+                  "message": "Mock error: INTERNAL_ERROR",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error502": {
+        "description": "HTTP 502. Examples of codes: AI_PROVIDER_ERROR. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "AI_PROVIDER_ERROR": {
+                "value": {
+                  "code": "AI_PROVIDER_ERROR",
+                  "message": "Mock error: AI_PROVIDER_ERROR",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "HTTP 503. Examples of codes: VOICE_UNAVAILABLE. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "VOICE_UNAVAILABLE": {
+                "value": {
+                  "code": "VOICE_UNAVAILABLE",
+                  "message": "Mock error: VOICE_UNAVAILABLE",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error504": {
+        "description": "HTTP 504. Examples of codes: AI_TIMEOUT. Additional business codes require a documented changelog with versioning after freeze.",
+        "headers": {
+          "X-Trace-Id": {
+            "description": "Server-generated trace ID, also used in ApiError.traceId and request logs. Do not send secrets in trace IDs.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "demo-trace-001"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "AI_TIMEOUT": {
+                "value": {
+                  "code": "AI_TIMEOUT",
+                  "message": "Mock error: AI_TIMEOUT",
+                  "fieldErrors": [],
+                  "traceId": "demo-trace-001"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-release-status": "frozen",
+  "x-contract-not-runtime": true,
+  "x-freeze-approval": "2026-11-18: user acting for the mobile team explicitly selected \"Xác nhận bản review, freeze thành v1.0.0\" after reviewing T02_REVIEW.md / 1.0.0-rc.1. 2026-11-28: user explicitly accepted restoring archived goals (\"hợp lí, hãy bổ sung cho tôi nào\"); v1.1.0 adds restoreGoal, preserves existing operations.",
+  "x-deferred-decisions": [
+    "Groq adapter implemented; live account/key/quota, recognition quality and mobile recording integration remain unverified. Custom pipeline not implemented."
+  ]
+}

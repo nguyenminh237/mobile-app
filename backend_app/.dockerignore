@@ -1,0 +1,6 @@
+# Only the verified runtime JAR may enter the image build context.
+*
+!Dockerfile
+!target/
+target/*
+!target/identity-service-0.0.1-SNAPSHOT.jar

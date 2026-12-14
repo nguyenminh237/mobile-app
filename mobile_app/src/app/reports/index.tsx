@@ -1,0 +1,56 @@
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useApp } from '../../components/AppProvider';
+import { useScopedRead } from '../../components/useLedgerRead';
+import { useLedgerRefresh } from '../../components/useLedgerPending';
+import { LedgerChoice } from '../../components/LedgerUI';
+import { FinanceHeader, FinanceNote } from '../../components/FinanceUI';
+import { Notice, viewport } from '../../components/ui';
+import { vietnamToday } from '../../transactions/ledger-validation';
+import { walletsApi } from '../../wallets/api';
+import { ReadFeedback } from '../../savings/GoalUI';
+import { getMonthlyReport } from '../../reports/monthly-api';
+import { monthlyView, reportMonth } from '../../reports/monthly-view';
+import { ExpenseBreakdown, MonthSelector, MonthTotals } from '../../reports/ReportUI';
+import { DebugPanel } from '../../components/DebugPanel';
+
+export default function MonthlyReport() {
+  const { session } = useApp(), params = useLocalSearchParams<{ month?: string }>();
+  const [month, setMonth] = useState(() => {
+    try { return reportMonth(params.month ?? ''); } catch { return vietnamToday().slice(0, 7); }
+  });
+  const [walletId, setWalletId] = useState('');
+  const wallets = useScopedRead('wallets', [true], () => walletsApi(session).listWallets(true));
+  const read = useScopedRead('monthly', [month, walletId], () => getMonthlyReport(session, month, walletId));
+  const refresh = useLedgerRefresh();
+  const scopeLabel = 'Báo cáo ' + month + (walletId ? ' · Ví #' + walletId : ' · Tất cả ví');
+  const view = read.data && monthlyView(read.data);
+  return <SafeAreaView style={viewport.surface}>
+    <KeyboardAvoidingView style={viewport.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={[viewport.column, { paddingHorizontal: 14 }]}>
+        <FinanceHeader title="Thống kê" />
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 24, gap: 12 }]}>
+        <MonthSelector month={month} onSelect={setMonth} />
+        <ReadFeedback read={wallets} name="danh sách ví">
+          {wallets.data && <LedgerChoice label="Phạm vi" icon="wallet" value={walletId}
+            options={[{ value: '', label: 'Tất cả ví' }, ...wallets.data.items.map(w => ({ value: w.id, label: w.name + (w.closedAt ? ' (đã đóng)' : '') }))]}
+            onPick={setWalletId} />}
+        </ReadFeedback>
+        {!!read.error && refresh?.confirmed && refresh.missing.includes(scopeLabel) && <Notice>Đã ghi thay đổi. Báo cáo này còn chờ tải lại.</Notice>}
+        <ReadFeedback read={read} name="báo cáo">
+          {view && <>
+            <MonthTotals summary={view.totals} />
+            {view.empty ? <Notice>Tháng này chưa có khoản thu hoặc chi trong phạm vi đã chọn.</Notice>
+              : view.categories.length ? <ExpenseBreakdown categories={view.categories} total={view.totals.expense} />
+                : <Notice>Tháng này chưa có khoản chi trong phạm vi đã chọn.</Notice>}
+            <FinanceNote accent>Phân bổ tiết kiệm không tính vào chi tiêu.</FinanceNote>
+          </>}
+        </ReadFeedback>
+        {__DEV__ && <DebugPanel />}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+}

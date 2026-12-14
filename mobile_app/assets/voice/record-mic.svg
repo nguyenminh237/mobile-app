@@ -1,0 +1,17 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Glyph" clip-path="url(#clip0_0_99)">
+<g id="Vector">
+<path d="M40 12.5C40 6.97715 35.5229 2.5 30 2.5C24.4772 2.5 20 6.97715 20 12.5V30C20 35.5229 24.4772 40 30 40C35.5229 40 40 35.5229 40 30V12.5Z" fill="white"/>
+<mask id="stroke0_0_99" fill="white">
+<path d="M40 12.5C40 6.97715 35.5229 2.5 30 2.5C24.4772 2.5 20 6.97715 20 12.5V30C20 35.5229 24.4772 40 30 40C35.5229 40 40 35.5229 40 30V12.5Z"/>
+</mask>
+<path d="M30 2.5C35.5229 2.5 40 6.97715 40 12.5V30C40 35.5229 35.5229 40 30 40C24.4772 40 20 35.5229 20 30V12.5C20 6.97715 24.4772 2.5 30 2.5Z" stroke-width="5" stroke="white" mask="url(#stroke0_0_99)"/>
+</g>
+<path id="Vector_2" d="M10 27.5V32.5C10 37.8043 12.1071 42.8914 15.8579 46.6421C19.6086 50.3929 24.6957 52.5 30 52.5M30 52.5C35.3043 52.5 40.3914 50.3929 44.1421 46.6421C47.8929 42.8914 50 37.8043 50 32.5V27.5M30 52.5V60M30 60H20M30 60H40" stroke-width="4.25" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+<defs>
+<clipPath id="clip0_0_99">
+<rect width="60" height="60" fill="white"/>
+</clipPath>
+</defs>
+</svg>

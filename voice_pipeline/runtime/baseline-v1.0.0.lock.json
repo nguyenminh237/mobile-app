@@ -1,0 +1,21 @@
+{
+  "version": "baseline-v1.0.0",
+  "policy": {
+    "intent_threshold": 0.0,
+    "known_threshold": 0.25,
+    "category_gap": 0.0
+  },
+  "dependencies": {
+    "numpy": "1.26.4",
+    "scipy": "1.15.3",
+    "scikit-learn": "1.7.2",
+    "joblib": "1.6.0"
+  },
+  "files_sha256": {
+    "category.joblib": "764b5d80c78be664e6de7dbce06d341f695adb1c07e0e3ca32d64519c2822bb5",
+    "category_known.joblib": "e170d86ba6400a14d811782b5be1747ecc0eff86055a1836a903b28485969635",
+    "intent.joblib": "b957f13febd88937e4d8babcef285df16d8df3c6229044e9a41e19c75b319a6d",
+    "policy.json": "835364057b0e4d55a8b37a328c8d150c5563afce0ea7a2aff469c5b0652adefc",
+    "unsupported.joblib": "8343c15911ab1c03693e7d45ca9abdbd46804cdabdf70081c807e98f5181cd43"
+  }
+}

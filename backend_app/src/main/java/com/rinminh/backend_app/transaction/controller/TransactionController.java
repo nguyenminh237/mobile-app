@@ -35,7 +35,7 @@ public class TransactionController {
 
     @GetMapping
     public TransactionPageResponse list(@AuthenticationPrincipal AuthenticatedUser user, HttpServletRequest request) {
-        RequestValues.query(request, "page", "size", "from", "to", "walletId", "type", "categoryCode");
+        RequestValues.query(request, "page", "size", "from", "to", "walletId", "type", "categoryCode", "q");
         long page = request.getParameter("page") == null ? 0 : RequestValues.nonNegative(request.getParameter("page"));
         long size = request.getParameter("size") == null ? 20 : RequestValues.nonNegative(request.getParameter("size"));
         if (page > Integer.MAX_VALUE || size < 1 || size > 100) throw ApiException.invalidRequest();
@@ -50,7 +50,13 @@ public class TransactionController {
         }
         String category = request.getParameter("categoryCode");
         if (category != null && (category.isEmpty() || category.codePointCount(0, category.length()) > 40)) throw ApiException.invalidRequest();
-        return queries.list(user.userId(), (int) page, (int) size, wallet, type, category, from, to);
+        String keyword = request.getParameter("q");
+        if (keyword != null) {
+            keyword = keyword.strip();
+            if (keyword.codePointCount(0, keyword.length()) > 255) throw ApiException.invalidRequest();
+            if (keyword.isEmpty()) keyword = null;
+        }
+        return queries.list(user.userId(), (int) page, (int) size, wallet, type, category, from, to, keyword);
     }
 
     @GetMapping("/{id}")

@@ -30,10 +30,10 @@ public class TransactionQueryService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TransactionPageResponse list(Long owner, int page, int size, Long wallet, TransactionType type,
-            String category, LocalDate from, LocalDate to) {
+            String category, LocalDate from, LocalDate to, String keyword) {
         if (wallet != null) wallets.owned(owner, wallet); // Foreign and missing filter IDs both return 404.
         if (from != null && to != null && from.isAfter(to)) throw ApiException.invalidRequest();
-        return queries.list(owner, page, size, wallet, type, category, from, to);
+        return queries.list(owner, page, size, wallet, type, category, from, to, keyword);
     }
 
     static ApiException notFound() { return new ApiException(HttpStatus.NOT_FOUND, "RESOURCE_NOT_FOUND", "Resource not found."); }

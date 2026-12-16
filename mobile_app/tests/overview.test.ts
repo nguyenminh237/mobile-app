@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getOverview } from '../src/activities/overview-api';
 import { overviewView } from '../src/reports/overview-view';
-import { activeWalletFilter, walletFilterOptions } from '../src/wallets/wallet-choices';
+import { walletFilterId, walletFilterOptions } from '../src/wallets/wallet-choices';
 import { json, ledgerSession, month, overview, closed, regular, saving } from './savings-reports-fixture';
 
 test('overview hides closed wallets and their labels, using one snapshot and preserving history and totals', async () => {
@@ -33,8 +33,10 @@ test('wallet selectors hide closed choices and clear a selected ID once the acti
     { value: regular.id, label: regular.name },
     { value: saving.id, label: saving.name },
   ]);
-  assert.equal(activeWalletFilter(undefined, closed.id), closed.id);
-  assert.equal(activeWalletFilter(overview.wallets, closed.id), undefined);
-  assert.equal(activeWalletFilter([regular, saving], closed.id), undefined);
-  assert.equal(activeWalletFilter(overview.wallets, saving.id), saving.id);
+  assert.equal(walletFilterId(undefined, closed.id), closed.id);
+  assert.equal(walletFilterId(overview.wallets, closed.id), undefined);
+  assert.equal(walletFilterId([regular, saving], closed.id), undefined);
+  assert.equal(walletFilterId(overview.wallets, saving.id), saving.id);
+  assert.equal(walletFilterId(overview.wallets, closed.id, true), closed.id);
+  assert.ok(walletFilterOptions(overview.wallets, true).some(option => option.value === closed.id && option.label.endsWith('(đã đóng)')));
 });

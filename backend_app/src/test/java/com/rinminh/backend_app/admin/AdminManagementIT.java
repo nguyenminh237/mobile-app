@@ -284,6 +284,6 @@ class AdminManagementIT {
         assertThat(actual.getBody()).isEqualTo(json.readTree(Path.of("../contracts/admin/admin-openapi.json").toFile()));
         for(String asset:List.of("swagger-ui.css","swagger-ui-bundle.js","swagger-ui-standalone-preset.js"))
             assertThat(http.getForEntity("/swagger-ui/"+asset,String.class).getStatusCode().value()).isEqualTo(200);
-        assertThat(http.getForObject("/openapi.json",JsonNode.class).get("info").get("version").asText()).isEqualTo("1.2.0");
+        assertThat(http.getForObject("/openapi.json",JsonNode.class).get("info").get("version").asText()).isEqualTo("1.3.0");
     }
 }

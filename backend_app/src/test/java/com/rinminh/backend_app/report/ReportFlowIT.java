@@ -153,7 +153,14 @@ class ReportFlowIT {
         assertThat(close(w).getStatusCode().value()).isEqualTo(200);
         var overview=ok("/api/v1/overview?month=2026-11"); assertThat(overview.get("wallets").size()).isEqualTo(1);
         assertThat(overview.get("wallets").get(0).get("closedAt").isNull()).isFalse(); summary(overview.get("monthSummary"),"100","100","0");
-        summary(ok("/api/v1/reports/monthly?month=2026-11&walletId="+w.get("id").asText()),"100","100","0");
+        String wallet = w.get("id").asText();
+        var report = ok("/api/v1/reports/monthly?month=2026-11&walletId="+wallet);
+        summary(report,"100","100","0");
+        var category = report.get("expenseByCategory").get(0);
+        var details = ok("/api/v1/transactions?walletId=" + wallet + "&type=EXPENSE&categoryCode="
+                + category.get("categoryCode").asText() + "&from=2026-11-01&to=2026-11-30");
+        assertThat(details.get("items").size()).isEqualTo(1);
+        assertThat(details.at("/items/0/amount").asText()).isEqualTo(category.get("amount").asText());
         assertThat(overview.get("recentTransactions").size()).isEqualTo(2);
     }
 

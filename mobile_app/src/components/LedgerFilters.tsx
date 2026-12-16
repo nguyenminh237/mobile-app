@@ -2,24 +2,32 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { errorMessage } from '../api/errors';
 import { useApp } from './AppProvider';
-import { FormField } from './FormField';
+import { CalendarDayField } from './CalendarPicker';
 import { LedgerChoice, LedgerIcon } from './LedgerUI';
 import { useScopedRead } from './useLedgerRead';
 import { Button, colors, Notice } from './ui';
 import { walletsApi } from '../wallets/api';
-import { activeWalletFilter, walletFilterOptions } from '../wallets/wallet-choices';
-import { normalizeFilters, type LedgerFilters as Values } from '../transactions/filters';
+import { walletFilterId, walletFilterOptions } from '../wallets/wallet-choices';
+import { normalizeFilters, type LedgerFilters as DateWalletFilters } from '../transactions/filters';
 
-export function LedgerFilters({ onApply, extra, value, onReset, leading, onWalletUnavailable }: {
-  onApply: (filter: Values) => void; extra?: ReactNode; value: Values; onReset?: () => void; leading?: ReactNode;
+type Values = DateWalletFilters & { categoryCode?: string };
+
+export function LedgerFilters({ onApply, value, onReset, leading, onWalletUnavailable,
+  includeClosed = false, month, categoryOptions, categoryFeedback }: {
+  onApply: (filter: Values) => void; value: Values; onReset?: () => void; leading?: ReactNode;
   onWalletUnavailable: () => void;
+  includeClosed?: boolean; month?: string;
+  categoryOptions?: readonly { value: string; label: string }[]; categoryFeedback?: ReactNode;
 }) {
   const [open, setOpen] = useState(false), [input, setInput] = useState<Values>(value);
   const [error, setError] = useState('');
   const { session } = useApp();
-  const wallets = useScopedRead('wallets', [false], () => walletsApi(session).listWallets());
-  const draftWalletId = activeWalletFilter(wallets.data?.items, input.walletId);
-  const appliedWalletId = activeWalletFilter(wallets.data?.items, value.walletId);
+  const wallets = useScopedRead('wallets', [includeClosed], () => walletsApi(session).listWallets(includeClosed));
+  const draftWalletId = walletFilterId(wallets.data?.items, input.walletId, includeClosed);
+  const appliedWalletId = walletFilterId(wallets.data?.items, value.walletId, includeClosed);
+  const walletOptions = walletFilterOptions(wallets.data?.items, includeClosed);
+  const appliedWallet = walletOptions.find(option => option.value && option.value === appliedWalletId);
+  const selectedCategory = categoryOptions?.some(option => option.value === input.categoryCode) ? input.categoryCode : '';
   useEffect(() => {
     if (value.walletId && !appliedWalletId) onWalletUnavailable();
   }, [value.walletId, appliedWalletId, onWalletUnavailable]);
@@ -34,15 +42,18 @@ export function LedgerFilters({ onApply, extra, value, onReset, leading, onWalle
         <LedgerIcon name="filter" /><Text style={{ color: colors.ink, fontSize: 16 }}>Bộ lọc</Text>
       </Pressable>
     </View>
+    {appliedWallet && !open && <Text style={{ color: colors.muted }}>Ví · {appliedWallet.label}</Text>}
     {open && <View style={layout.panel}>
       <LedgerChoice label="Ví" value={wallets.data ? draftWalletId ?? '' : ''}
-        options={walletFilterOptions(wallets.data?.items)}
+        options={walletOptions}
         disabled={!wallets.data} onPick={walletId => setInput({ ...input, walletId })} />
       {!!wallets.error && <><Notice error>{errorMessage(wallets.error)}</Notice><Button secondary title="Tải lại danh sách ví" onPress={() => { void wallets.reload(); }} /></>}
-      <FormField label="Từ ngày (YYYY-MM-DD)" leading={<LedgerIcon name="calendar" />} value={input.from ?? ''}
-        onChangeText={from => setInput({ ...input, from })} />
-      <FormField label="Đến ngày (YYYY-MM-DD)" value={input.to ?? ''} onChangeText={to => setInput({ ...input, to })} />
-      {extra}
+      {categoryOptions && <LedgerChoice label="Danh mục" value={selectedCategory ?? ''}
+        options={[{ value: '', label: 'Tất cả danh mục' }, ...categoryOptions]} onPick={categoryCode => setInput({ ...input, categoryCode })} />}
+      {categoryFeedback}
+      <CalendarDayField label="Từ ngày" value={input.from} anchor={input.to?.slice(0, 7) || month}
+        onChange={from => setInput({ ...input, from })} />
+      <CalendarDayField label="Đến ngày" value={input.to} anchor={input.from?.slice(0, 7) || month} onChange={to => setInput({ ...input, to })} />
       <Notice error>{error}</Notice>
       <Button title="Áp dụng bộ lọc" disabled={!!draftWalletId && !wallets.data} onPress={() => {
         try { onApply(normalizeFilters({ ...input, walletId: draftWalletId })); setError(''); setOpen(false); }

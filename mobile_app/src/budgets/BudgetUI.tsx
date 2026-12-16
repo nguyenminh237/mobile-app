@@ -6,6 +6,7 @@ import { FinanceButton, FinanceNote, finance, formatDong, negative, positive } f
 import { useScopedRead } from '../components/useLedgerRead';
 import { ReadFeedback } from '../savings/GoalUI';
 import { calendarDate, ledgerAmount } from '../transactions/ledger-validation';
+import { expenseHistoryParams } from '../transactions/filters';
 import { budgetsApi } from './api';
 
 export function useBudgets(month: string) {
@@ -20,8 +21,8 @@ export function budgetBalance(remaining: bigint) {
 export function BudgetRow({ budget, month }: { budget: MonthlyBudget; month: string }) {
   const router = useRouter(), balance = BigInt(budget.remaining);
   return <Pressable accessibilityRole="button" style={[finance.card, { padding: 12, gap: 4 }]}
-    onPress={() => router.push({ pathname: '/transactions', params: { month, budgetCategory: budget.categoryCode,
-      budgetLabel: budget.categoryLabel } })}>
+    onPress={() => router.push({ pathname: '/transactions', params: expenseHistoryParams(month,
+      { categoryCode: budget.categoryCode, label: budget.categoryLabel }) })}>
     <View style={finance.row}>
       <Text style={[finance.body, { flex: 1, fontWeight: '700' }]}>{budget.categoryLabel}</Text>
       <Text style={[finance.body, { color: balance < 0n ? negative : positive }]}>{budgetBalance(balance)}</Text>

@@ -108,7 +108,7 @@ export default function Overview() {
       {view && <>
         <View style={[finance.row, { justifyContent: 'space-between', marginTop: 8 }]}>
           <Text accessibilityRole="header" style={[finance.text, { fontWeight: '700' }]}>Giao dịch gần đây</Text>
-          <Pressable accessibilityRole="button" hitSlop={6} onPress={() => router.push({ pathname: '/transactions', params: { month } })} style={[finance.row, { gap: 3 }]}>
+          <Pressable accessibilityRole="button" hitSlop={6} onPress={() => router.push({ pathname: '/transactions', params: { allTime: 'true' } })} style={[finance.row, { gap: 3 }]}>
             <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '700' }}>Xem tất cả</Text><FinanceIcon name="section-next" />
           </Pressable>
         </View>

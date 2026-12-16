@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * List system categories
-         * @description List system categories
+         * @description List active system categories. Set includeInactive=true to include categories used by older transactions in history filters.
          */
         get: operations["listCategories"];
         put?: never;
@@ -201,7 +201,7 @@ export interface paths {
         };
         /**
          * List transactions
-         * @description Only non-deleted records. Sort occurredOn DESC, id DESC; no arbitrary sort input. Empty list returns items=[].
+         * @description Returns owned, non-deleted transactions. Note search runs before pagination and combines with date, wallet, type and category filters. Results sort by occurredOn DESC, id DESC.
          */
         get: operations["listTransactions"];
         put?: never;
@@ -2027,6 +2027,13 @@ export interface components {
         Month: components["schemas"]["Month"];
         /** @example false */
         IncludeClosed: boolean;
+        /** @example true */
+        IncludeInactive: boolean;
+        /**
+         * @description Literal substring of the note, matched without case or accents. Surrounding whitespace is ignored.
+         * @example ca phe
+         */
+        TransactionNoteSearch: string;
         /** @example false */
         IncludeArchived: boolean;
         /** @example TRANSFER */
@@ -2252,6 +2259,8 @@ export interface operations {
             query?: {
                 /** @example EXPENSE */
                 type?: components["parameters"]["TransactionType"];
+                /** @example true */
+                includeInactive?: components["parameters"]["IncludeInactive"];
             };
             header?: never;
             path?: never;
@@ -2612,6 +2621,11 @@ export interface operations {
                 type?: components["parameters"]["TransactionType"];
                 /** @example FOOD */
                 categoryCode?: components["parameters"]["CategoryCode"];
+                /**
+                 * @description Literal substring of the note, matched without case or accents. Surrounding whitespace is ignored.
+                 * @example ca phe
+                 */
+                q?: components["parameters"]["TransactionNoteSearch"];
             };
             header?: never;
             path?: never;

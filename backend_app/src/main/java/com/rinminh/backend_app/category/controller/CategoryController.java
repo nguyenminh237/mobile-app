@@ -16,13 +16,15 @@ public class CategoryController {
 
     @GetMapping
     public CategoryListResponse list(HttpServletRequest request) {
-        RequestValues.query(request, "type");
+        RequestValues.query(request, "type", "includeInactive");
         String raw = request.getParameter("type");
         CategoryType type = null;
         if (raw != null) {
             try { type = CategoryType.valueOf(raw); }
             catch (IllegalArgumentException ex) { throw ApiException.invalidRequest(); }
         }
-        return categories.list(type);
+        String inactive = request.getParameter("includeInactive");
+        if (inactive != null && !"true".equals(inactive) && !"false".equals(inactive)) throw ApiException.invalidRequest();
+        return categories.list(type, "true".equals(inactive));
     }
 }

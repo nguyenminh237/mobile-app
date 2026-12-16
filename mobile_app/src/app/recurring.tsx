@@ -7,8 +7,8 @@ import type { RecurringExpense, RecurringExpenseInput, RecurringOccurrence } fro
 import { errorMessage } from '../api/errors';
 import { useApp } from '../components/AppProvider';
 import { FinanceButton, FinanceHeader, FinanceMoneyField, finance, formatDong } from '../components/FinanceUI';
+import { CalendarDayField } from '../components/CalendarPicker';
 import { FormField } from '../components/FormField';
-import { LedgerDateField } from '../components/LedgerFields';
 import { dateLabel, LedgerChoice } from '../components/LedgerUI';
 import { useLedgerPending } from '../components/useLedgerPending';
 import { LedgerPendingAction } from '../components/LedgerPendingAction';
@@ -154,10 +154,11 @@ export default function Recurring() {
 function RuleForm({ current, busy, onSave, onCancel }: { current?: RecurringExpense; busy: boolean;
   onSave: (input: RecurringExpenseInput) => Promise<void>; onCancel: () => void }) {
   const { session } = useApp();
+  const today = vietnamToday();
   const wallets = useScopedRead('wallets', [false], () => walletsApi(session).listWallets());
   const categories = useScopedRead('expense-categories', [], () => listCategories(session, 'EXPENSE'));
   const [draft, setDraft] = useState({ name: current?.name ?? '', amount: current?.amount ?? '', walletId: current?.walletId ?? '',
-    categoryCode: current?.categoryCode ?? '', note: current?.note ?? '', firstDueOn: current?.firstDueOn ?? vietnamToday() });
+    categoryCode: current?.categoryCode ?? '', note: current?.note ?? '', firstDueOn: current?.firstDueOn ?? today });
   const [message, setMessage] = useState('');
   const eligible = (wallets.data?.items ?? []).filter(wallet => wallet.closedAt === null);
   const walletId = draft.walletId || (eligible.length === 1 ? eligible[0].id : '');
@@ -169,7 +170,7 @@ function RuleForm({ current, busy, onSave, onCancel }: { current?: RecurringExpe
       if (!categories.data?.items.some(item => item.code === draft.categoryCode)) throw new Error('Chọn danh mục chi.');
       const date = new Date(firstDueOn + 'T00:00:00Z');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDueOn) || isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== firstDueOn ||
-        (!current && firstDueOn < vietnamToday())) throw new Error('Chọn ngày hợp lệ từ hôm nay trở đi.');
+        (firstDueOn !== current?.firstDueOn && firstDueOn < vietnamToday())) throw new Error('Chọn ngày hợp lệ từ hôm nay trở đi.');
       setMessage('');
       void onSave({ ...draft, name, firstDueOn, walletId, amount: ledgerAmount(draft.amount.trim().replace(/^0+(?=\d)/, '')),
         note: ledgerNote(draft.note) });
@@ -187,8 +188,12 @@ function RuleForm({ current, busy, onSave, onCancel }: { current?: RecurringExpe
         options={categories.data?.items.map(item => ({ label: item.label, value: item.code })) ?? []}
         onPick={categoryCode => setDraft({ ...draft, categoryCode })} />
     </ReadFeedback>
-    <Text style={finance.caption}>Ngày đến hạn đầu tiên. Các tháng ngắn dùng ngày cuối tháng.</Text>
-    <LedgerDateField value={draft.firstDueOn} editable={!busy && !current} onChangeText={firstDueOn => setDraft({ ...draft, firstDueOn })} />
+    <CalendarDayField label="Ngày bắt đầu lịch" value={draft.firstDueOn} minDate={today} maxDate="9999-12-31"
+      disabled={busy} onChange={firstDueOn => setDraft({ ...draft, firstDueOn })} />
+    <Text style={finance.caption}>Các tháng ngắn dùng ngày cuối tháng.</Text>
+    {current && draft.firstDueOn !== current.firstDueOn && <Text style={finance.caption}>
+      Lịch mới thay thế các kỳ chưa xử lý. Tháng đã ghi hoặc bỏ qua sẽ không tạo thêm kỳ.
+    </Text>}
     <FormField label="Ghi chú" value={draft.note} editable={!busy} onChangeText={note => setDraft({ ...draft, note })} />
     <Notice error>{message}</Notice>
     <FinanceButton title="Lưu lịch hằng tháng" busy={busy} onPress={save} />

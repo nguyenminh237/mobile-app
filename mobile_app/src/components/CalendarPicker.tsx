@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import { vietnamToday } from '../transactions/ledger-validation';
 import { FinanceIcon, finance } from './FinanceUI';
 import { FormField } from './FormField';
 import { dateLabel } from './LedgerUI';
-import { colors } from './ui';
+import { colors, Notice } from './ui';
 import { calendarDays, calendarMonth, shiftMonth } from './calendar';
 
 export function monthLabel(value: string) {
@@ -45,65 +45,82 @@ export function CalendarMonths({ value, onSelect, min, max }: { value: string; o
   </View>;
 }
 
-const firstLedgerMonth = '1900-01';
 const weekdayLabels = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-export function CalendarDayField({ label, value, onChange, anchor }: {
-  label: string; value?: string; onChange: (date?: string) => void; anchor?: string;
+export function CalendarDayField({ label, value, onChange, onClear, anchor, disabled, error, minDate = '1900-01-01', maxDate }: {
+  label: string; value?: string; onChange: (date: string) => void; onClear?: () => void; anchor?: string;
+  disabled?: boolean; error?: string; minDate?: string; maxDate?: string;
 }) {
   const [open, setOpen] = useState(false), [choosingMonth, setChoosingMonth] = useState(false);
   const today = vietnamToday(), currentMonth = today.slice(0, 7);
+  const lastDate = maxDate ?? today;
+  const firstMonth = minDate.slice(0, 7), lastMonth = lastDate.slice(0, 7);
   const [month, setMonth] = useState(currentMonth);
   function toggle() {
     if (!open) {
-      const start = value?.slice(0, 7) || anchor || currentMonth;
-      setMonth(start < firstLedgerMonth || start > currentMonth ? currentMonth : start);
+      Keyboard.dismiss();
+      const preferred = value?.slice(0, 7) || anchor || currentMonth;
+      const start = /^\d{4}-(0[1-9]|1[0-2])$/.test(preferred) ? preferred : currentMonth;
+      const initial = start < firstMonth || start > lastMonth ? currentMonth : start;
+      setMonth(initial < firstMonth ? firstMonth : initial > lastMonth ? lastMonth : initial);
       setChoosingMonth(false);
     }
     setOpen(!open);
   }
-  function pick(date?: string) { onChange(date); setOpen(false); }
+  function pick(date: string) { onChange(date); setOpen(false); }
   const previous = shiftMonth(month, -1), next = shiftMonth(month, 1);
   return <View style={{ gap: 6 }}>
     <Text style={finance.body}>{label}</Text>
     <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value ? dateLabel(value) : 'chưa chọn'}`}
-      accessibilityState={{ expanded: open }} style={[finance.card, finance.row, { minHeight: 48, paddingHorizontal: 12 }]} onPress={toggle}>
+      accessibilityState={{ expanded: open && !disabled, disabled }} disabled={disabled}
+      style={[finance.card, finance.row, calendar.trigger, error && { borderColor: colors.error }]} onPress={toggle}>
       <FinanceIcon name="calendar" />
-      <Text style={finance.body}>{value ? dateLabel(value) : 'Chọn ngày'}</Text>
+      <Text style={[finance.body, { flex: 1 }, disabled && { color: colors.muted }]}>{value ? dateLabel(value) : 'Chọn ngày'}</Text>
+      {!disabled && <FinanceIcon name="chevron-down" />}
     </Pressable>
-    {open && <View style={calendar.panel}>
+    <Notice error>{error}</Notice>
+    {open && !disabled && <View style={calendar.panel}>
       <View style={finance.row}>
-        <CalendarArrow direction="previous" label="Tháng trước" onPress={previous && previous >= firstLedgerMonth ? () => setMonth(previous) : undefined} />
+        <CalendarArrow direction="previous" label="Tháng trước" onPress={previous && previous >= firstMonth ? () => setMonth(previous) : undefined} />
         <Pressable accessibilityRole="button" accessibilityLabel={`Chọn tháng, ${monthLabel(month)}`}
           accessibilityState={{ expanded: choosingMonth }} onPress={() => setChoosingMonth(!choosingMonth)} style={[calendar.cell, { flex: 1 }]}>
           <Text style={finance.body}>{monthLabel(month)}</Text>
         </Pressable>
-        <CalendarArrow direction="next" label="Tháng sau" onPress={next && next <= currentMonth ? () => setMonth(next) : undefined} />
+        <CalendarArrow direction="next" label="Tháng sau" onPress={next && next <= lastMonth ? () => setMonth(next) : undefined} />
       </View>
-      {choosingMonth ? <CalendarMonths key={month} value={month} min={firstLedgerMonth} max={currentMonth}
+      {choosingMonth ? <CalendarMonths key={month} value={month} min={firstMonth} max={lastMonth}
         onSelect={nextMonth => { setMonth(nextMonth); setChoosingMonth(false); }} /> : <View style={calendar.grid}>
         {weekdayLabels.map(day => <View style={calendar.day} key={day}><Text style={[finance.caption, { textAlign: 'center' }]}>{day}</Text></View>)}
-        {calendarDays(month).map((date, index) => <View style={calendar.day} key={date ?? index}>
-          {date && <Pressable accessibilityRole="button" accessibilityLabel={dateLabel(date)}
-            accessibilityState={{ selected: date === value, disabled: date > today }} disabled={date > today}
-            onPress={() => pick(date)} style={[calendar.cell, date === value && calendar.selected]}>
-            <Text style={{ color: date > today ? colors.muted : colors.ink }}>{Number(date.slice(-2))}</Text>
-          </Pressable>}
-        </View>)}
+        {calendarDays(month).map((date, index) => {
+          const unavailable = !!date && (date < minDate || date > lastDate);
+          return <View style={calendar.day} key={date ?? index}>
+            {date && <Pressable accessibilityRole="button" accessibilityLabel={dateLabel(date)}
+              accessibilityState={{ selected: date === value, disabled: unavailable }} disabled={unavailable}
+              onPress={() => pick(date)} style={[calendar.cell, date === value && calendar.selected]}>
+              <Text style={{ color: unavailable ? colors.muted : colors.ink }}>{Number(date.slice(-2))}</Text>
+            </Pressable>}
+          </View>;
+        })}
       </View>}
       <View style={[finance.row, { justifyContent: 'space-between' }]}>
-        <Pressable accessibilityRole="button" onPress={() => pick(today)} style={calendar.cell}><Text style={{ color: colors.primary }}>Hôm nay</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={() => pick()} style={calendar.cell}><Text style={{ color: colors.primary }}>Bỏ chọn ngày</Text></Pressable>
+        {today >= minDate && today <= lastDate && <Pressable accessibilityRole="button" onPress={() => pick(today)} style={calendar.action}>
+          <Text style={{ color: colors.primary }}>Hôm nay</Text>
+        </Pressable>}
+        {onClear && value && <Pressable accessibilityRole="button" onPress={() => { onClear(); setOpen(false); }} style={calendar.action}>
+          <Text style={{ color: colors.primary }}>Bỏ chọn ngày</Text>
+        </Pressable>}
       </View>
     </View>}
   </View>;
 }
 
 const calendar = StyleSheet.create({
+  trigger: { minHeight: 49, paddingHorizontal: 14, paddingVertical: 8 },
   panel: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 8, gap: 6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   day: { width: '14.28%' },
   cell: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   selected: { backgroundColor: colors.tint },
   arrow: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

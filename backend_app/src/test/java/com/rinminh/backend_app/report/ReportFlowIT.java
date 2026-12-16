@@ -303,6 +303,52 @@ class ReportFlowIT {
         error(request("POST", confirm + "/skip", null, token, null), 409, "CONCURRENT_MODIFICATION");
     }
 
+    @Test void editingRecurringDateReplacesPendingDatesAndKeepsSettledMonths() {
+        var vietnam = ZoneId.of("Asia/Ho_Chi_Minh");
+        var now = LocalDate.now(clock.withZone(vietnam));
+        var first = YearMonth.from(now).plusMonths(1).atDay(10);
+        clock.advance(Duration.between(now.atStartOfDay(), first.atStartOfDay()));
+        token = login("owner@example.test");
+        var walletId = wallet("200", false).get("id").asText();
+        var input = new HashMap<>(Map.of("name", "Internet", "walletId", walletId,
+                "amount", "40", "categoryCode", "BILLS", "firstDueOn", first.toString()));
+        String base = "/api/v1/recurring-expenses";
+        var created = request("POST", base, input, token, key());
+        assertThat(created.getStatusCode().value()).isEqualTo(201);
+        String rule = base + "/" + created.getBody().get("id").asText();
+        String occurrences = rule + "/occurrences/";
+
+        var next = first.plusDays(1);
+        input.put("firstDueOn", next.toString());
+        assertThat(request("PUT", rule, input, token, null).getStatusCode().value()).isEqualTo(204);
+        var schedule = ok(base);
+        assertThat(schedule.at("/items/0/firstDueOn").asText()).isEqualTo(next.toString());
+        assertThat(schedule.get("occurrences").findValuesAsText("dueOn")).contains(next.toString()).doesNotContain(first.toString());
+        error(request("POST", occurrences + first + "/skip", null, token, null), 422, "INVALID_INPUT");
+
+        clock.advance(Duration.ofDays(1));
+        token = login("owner@example.test");
+        var expense = Map.of("walletId", walletId, "amount", "40", "categoryCode", "BILLS", "type", "EXPENSE",
+                "source", "MANUAL", "occurredOn", next.toString());
+        String confirmation = occurrences + next + "/confirm";
+        var recorded = request("POST", confirmation, expense, token, null);
+        assertThat(recorded.getStatusCode().value()).isEqualTo(200);
+
+        var changed = next.plusDays(1);
+        input.put("firstDueOn", changed.toString());
+        assertThat(request("PUT", rule, input, token, null).getStatusCode().value()).isEqualTo(204);
+        assertThat(ok(base).get("occurrences").findValuesAsText("dueOn"))
+                .contains(changed.plusMonths(1).toString()).doesNotContain(changed.toString());
+        clock.advance(Duration.ofDays(1));
+        token = login("owner@example.test");
+        error(request("POST", occurrences + changed + "/confirm", expense, token, null), 409, "CONCURRENT_MODIFICATION");
+        assertThat(request("POST", confirmation, expense, token, null).getBody()).isEqualTo(recorded.getBody());
+        assertThat(count("transactions")).isEqualTo(1);
+
+        input.put("firstDueOn", first.toString());
+        error(request("PUT", rule, input, token, null), 422, "INVALID_INPUT");
+    }
+
     @Test void editingWalletMonthCategoryAndSoftDeletingUpdatesReportsWithoutCachedTotals() {
         var a=wallet("1000",false); var b=wallet("1000",false); var expense=tx(a,"EXPENSE","10","FOOD","2026-11-02");
         var edit=new LinkedHashMap<String,Object>(); edit.put("walletId",b.get("id").asText()); edit.put("type","EXPENSE"); edit.put("amount","30");

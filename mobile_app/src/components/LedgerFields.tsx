@@ -4,6 +4,7 @@ import { FormField } from './FormField';
 import { dateLabel, LedgerIcon, ui } from './LedgerUI';
 import { styles } from './ui';
 import { FinanceMoneyField, formatDong } from './FinanceUI';
+import { CalendarDayField } from './CalendarPicker';
 import type { LedgerFieldsValue } from '../transactions/ledger-validation';
 import type { WalletResponse } from '../api/contracts';
 
@@ -31,9 +32,9 @@ export function LedgerFields({ value, onChange, disabled, errors, fields, transa
       borderWidth: 0, minHeight: 82, borderRadius: 16 }}
     inputStyle={{ fontSize: value.amount.length > 12 ? 28 : 40, fontWeight: '700', textAlign: 'center' }} />
     : <>
-      {fields === 'date' && <LedgerDateField value={value.occurredOn}
-        editable={!disabled} error={errors.occurredOn} onChangeText={occurredOn => onChange({ ...value, occurredOn })} />}
-      {fields === 'note' && <FormField label="Ghi chú" multiline value={value.note} editable={!disabled} error={errors.note}
+      {fields === 'date' && <CalendarDayField label="Ngày giao dịch" value={value.occurredOn}
+        disabled={disabled} error={errors.occurredOn} onChange={occurredOn => onChange({ ...value, occurredOn })} />}
+      {fields === 'note' && <FormField label="Ghi chú (không bắt buộc)" multiline value={value.note} editable={!disabled} error={errors.note}
         onChangeText={note => onChange({ ...value, note })} inputStyle={{ minHeight: 72, paddingBottom: 24, textAlignVertical: 'top' }}
         trailing={<Text style={{ position: 'absolute', bottom: 6, right: 12, color: '#667085' }} pointerEvents="none">
           {Array.from(value.note).length}/255

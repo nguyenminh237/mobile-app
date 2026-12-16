@@ -48,13 +48,14 @@ export function LedgerChoice({ label, value, options, onPick, disabled, error, i
   onPick: (value: string) => void; disabled?: boolean; error?: string; icon?: LedgerGlyph; leading?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const selected = options.find(option => option.value === value)?.label ?? value;
   return <View style={{ gap: 4 }}>
     {!leading && <Text style={{ color: colors.ink }}>{label}</Text>}
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open, disabled }}
+    <Pressable accessibilityRole="button" accessibilityLabel={selected ? `${label}, ${selected}` : label} accessibilityState={{ expanded: open && !disabled, disabled }}
       disabled={disabled} style={ui.selector} onPress={() => setOpen(value => !value)}>
       {leading && <>{leading}<Text style={ui.inlineLabel}>{label}</Text></>}
       {icon && <LedgerIcon name={icon} />}
-      <Text style={[styles.text, { flex: 1 }]}>{options.find(option => option.value === value)?.label ?? (value || 'Chọn ' + label.toLowerCase())}</Text>
+      <Text style={[styles.text, { flex: 1 }]}>{selected || 'Chọn ' + label.toLowerCase()}</Text>
       <LedgerIcon name={open ? "chevron-down" : "chevron"} />
     </Pressable>
     {open && !disabled && options.map(option => <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: option.value === value }}

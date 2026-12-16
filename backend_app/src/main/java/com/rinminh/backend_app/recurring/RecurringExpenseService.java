@@ -50,20 +50,18 @@ public class RecurringExpenseService {
         var handled = new HashSet<>(jdbc.query("""
                 SELECT o.recurring_expense_id, o.due_on FROM recurring_expense_occurrences o
                 JOIN recurring_expenses r ON r.id = o.recurring_expense_id WHERE r.user_id = :owner AND r.active = TRUE
-                """, Map.of("owner", owner), (row, number) -> new Period(row.getString(1), row.getDate(2).toLocalDate())));
+                """, Map.of("owner", owner), (row, number) -> new Period(row.getString(1), YearMonth.from(row.getDate(2).toLocalDate()))));
         var today = today();
         var periods = new ArrayList<Occurrence>();
         for (var rule : rules) {
             var first = rule.expense().firstDueOn();
             var month = YearMonth.from(first);
-            for (int upcoming = 0; upcoming < 3; month = month.plusMonths(1)) {
+            for (int upcoming = 0; upcoming < 3 && month.getYear() <= 9999; month = month.plusMonths(1)) {
+                if (handled.contains(new Period(rule.expense().id(), month))) continue;
                 var due = dueOn(first, month);
                 boolean actionable = !due.isAfter(today);
                 if (!actionable) upcoming++;
-                if (due.getYear() > 9999) break;
-                if (!handled.contains(new Period(rule.expense().id(), due))) {
-                    periods.add(new Occurrence(rule.expense().id(), due, actionable));
-                }
+                periods.add(new Occurrence(rule.expense().id(), due, actionable));
             }
         }
         periods.sort(Comparator.comparing(Occurrence::dueOn).thenComparing(Occurrence::ruleId));
@@ -91,13 +89,14 @@ public class RecurringExpenseService {
     public void update(Long owner, Long id, RuleInput input) {
         var rule = locked(owner, id);
         if (!rule.active()) throw notFound();
-        if (!rule.expense().firstDueOn().equals(DateValues.date(input.firstDueOn()))) {
-            throw invalid("Create a new schedule to change the monthly due day.");
+        var first = DateValues.date(input.firstDueOn());
+        if (!first.equals(rule.expense().firstDueOn()) && first.isBefore(today())) {
+            throw invalid("Choose today or a future date for the first occurrence.");
         }
         jdbc.update("""
                 UPDATE recurring_expenses SET wallet_id = :wallet, category_code = :category,
-                    name = :name, amount = :amount, note = :note WHERE user_id = :owner AND id = :id
-                """, parameters(owner, input).addValue("id", id));
+                    name = :name, amount = :amount, note = :note, first_due_on = :first WHERE user_id = :owner AND id = :id
+                """, parameters(owner, input).addValue("first", first).addValue("id", id));
     }
 
     @Transactional
@@ -115,7 +114,7 @@ public class RecurringExpenseService {
             if (previous.get().transactionId() == null) throw conflict("This occurrence was skipped.");
             return previous.get();
         }
-        requireDue(rule, due);
+        requireDue(rule, id, due);
         if (input.type() != TransactionType.EXPENSE || input.source() != TransactionSource.MANUAL) throw ApiException.invalidRequest();
         var record = transactions.record(owner, new TransactionWriteService.CreateTransaction(input,
                 RequestValues.id(input.walletId()), DateValues.date(input.occurredOn())));
@@ -132,7 +131,7 @@ public class RecurringExpenseService {
             if (previous.get().transactionId() != null) throw conflict("This occurrence has already been recorded.");
             return;
         }
-        requireDue(rule, due);
+        requireDue(rule, id, due);
         settle(key, null);
     }
 
@@ -177,12 +176,18 @@ public class RecurringExpenseService {
         return month.atDay(Math.min(first.getDayOfMonth(), month.lengthOfMonth()));
     }
 
-    private void requireDue(Rule rule, LocalDate due) {
+    private void requireDue(Rule rule, Long id, LocalDate due) {
         if (!rule.active()) throw notFound();
         var first = rule.expense().firstDueOn();
-        if (due.isBefore(first) || due.isAfter(today()) || !due.equals(dueOn(first, YearMonth.from(due)))) {
+        var month = YearMonth.from(due);
+        if (due.isBefore(first) || due.isAfter(today()) || !due.equals(dueOn(first, month))) {
             throw invalid("Choose a scheduled occurrence that is due.");
         }
+        var handled = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM recurring_expense_occurrences
+                WHERE recurring_expense_id = :id AND due_on BETWEEN :start AND :end
+                """, Map.of("id", id, "start", month.atDay(1), "end", month.atEndOfMonth()), Integer.class);
+        if (handled > 0) throw conflict("This month has already been handled.");
     }
 
     private static Receipt creationReceipt(Rule rule, String hash) {
@@ -194,7 +199,7 @@ public class RecurringExpenseService {
     private static ApiException conflict(String message) { return new ApiException(HttpStatus.CONFLICT, "CONCURRENT_MODIFICATION", message); }
     private static ApiException invalid(String message) { return new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_INPUT", message); }
 
-    private record Period(String ruleId, LocalDate date) { }
+    private record Period(String ruleId, YearMonth month) { }
     private record Rule(Expense expense, boolean active, String hash) { }
     public record RuleInput(@NotBlank @CodePointLength(max = 80) String name,
             @NotNull @Pattern(regexp = "[1-9][0-9]{0,18}") String walletId,

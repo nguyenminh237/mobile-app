@@ -13,10 +13,10 @@ import { dateLabel, LedgerChip, LedgerChips, LedgerIcon, LedgerRow, ui } from '.
 import { useLedgerPending } from '../../components/useLedgerPending';
 import { Button, colors, Notice, viewport } from '../../components/ui';
 import { useScopedRead } from '../../components/useLedgerRead';
-import { FinanceTabs, formatDong } from '../../components/FinanceUI';
+import { FinanceIcon, FinanceTabs, finance, formatDong } from '../../components/FinanceUI';
 import { MonthSelector } from '../../reports/ReportUI';
 import { historyFilters, monthRange, type HistoryParams } from '../../transactions/filters';
-import { listCategories } from '../../transactions/categories-api';
+import { listHistoryCategories } from '../../transactions/categories-api';
 import { transactionsApi, type TransactionQuery } from '../../transactions/api';
 
 const key = (row: TransactionResponse) => row.id;
@@ -32,11 +32,13 @@ function TransactionsScreen({ params }: { params: HistoryParams }) {
   const pending = useLedgerPending();
   const [query, setQuery] = useState<TransactionQuery>(initial.filters);
   const [search, setSearch] = useState(''), [keyword, setKeyword] = useState('');
-  const categories = useScopedRead('history-categories', [], () => listCategories(session, undefined, true));
+  const categories = useScopedRead('history-categories', [], () => listHistoryCategories(session));
   const categoryOptions = (categories.data?.items ?? []).filter(item => !query.type || item.type === query.type)
     .map(item => ({ value: item.code, label: item.label }));
-  const categoryLabel = categories.data?.items.find(item => item.code === query.categoryCode)?.label ??
-    (query.categoryCode === params.categoryCode ? params.categoryLabel : undefined);
+  if (query.categoryCode && !categoryOptions.some(option => option.value === query.categoryCode)) {
+    categoryOptions.unshift({ value: query.categoryCode,
+      label: (query.categoryCode === params.categoryCode ? params.categoryLabel : undefined) ?? query.categoryCode });
+  }
   useEffect(() => {
     const timer = setTimeout(() => setKeyword(search.trim()), 300);
     return () => clearTimeout(timer);
@@ -56,7 +58,6 @@ function TransactionsScreen({ params }: { params: HistoryParams }) {
       return { ...current, type, categoryCode: type && categoryType !== type ? undefined : current.categoryCode };
     });
   }
-  const range = [query.from ? `Từ ${dateLabel(query.from)}` : '', query.to ? `Đến ${dateLabel(query.to)}` : ''].filter(Boolean).join(' · ');
   return <SafeAreaView style={viewport.surface}>
     <KeyboardAvoidingView style={viewport.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[viewport.column, layout.header]}>
@@ -65,26 +66,35 @@ function TransactionsScreen({ params }: { params: HistoryParams }) {
           onPress={() => router.push('/transactions/new')}><LedgerIcon name="plus" /></Pressable>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, layout.content]}>
-        <FormField label="Tìm theo ghi chú" placeholder="Ví dụ, cà phê" value={search} autoCorrect={false} returnKeyType="search"
-          onChangeText={value => setSearch(Array.from(value).slice(0, 255).join(''))} onSubmitEditing={() => setKeyword(search.trim())}
-          trailing={search ? <Pressable accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm" hitSlop={8}
-            onPress={() => { setSearch(''); setKeyword(''); }}><Text style={{ color: colors.primary }}>Xóa</Text></Pressable> : undefined} />
-        <MonthSelector month={month} onSelect={selectMonth} onClear={() => selectMonth('')}
-          emptyLabel={query.from || query.to ? 'Khoảng ngày tùy chọn' : 'Tất cả thời gian'} />
-        {range && <Text style={ui.day}>{range}</Text>}
-        {categoryLabel && <Text style={ui.day}>{categoryLabel}</Text>}
-        <LedgerFilters value={query} onWalletUnavailable={clearWalletFilter} includeClosed month={month}
-          onReset={() => setQuery({})} onApply={value => {
-          if (value.from || value.to) setMonth('');
-          const category = categories.data?.items.find(item => item.code === value.categoryCode);
-          const categoryCode = category && query.type && category.type !== query.type ? undefined : value.categoryCode || undefined;
-          setQuery({ ...value, type: query.type, categoryCode });
-        }} leading={<LedgerChips>{([['Tất cả', undefined], ['Thu', 'INCOME'], ['Chi', 'EXPENSE']] as const).map(([label, type]) =>
-          <LedgerChip key={label} label={label} selected={query.type === type}
-            onPress={() => selectType(type)} />)}</LedgerChips>}
-          categoryOptions={categories.data ? categoryOptions : undefined} categoryFeedback={categories.error ? <><Notice error>Chưa tải được danh mục.</Notice>
-            <Button secondary title="Tải lại danh mục" onPress={() => void categories.reload()} /></> : undefined} />
+        <View style={[finance.card, layout.controls]}>
+          <FormField label="Tìm theo ghi chú" labelPlacement="hidden" placeholder="Tìm theo ghi chú" value={search} autoCorrect={false} returnKeyType="search"
+            containerStyle={{ backgroundColor: '#f3f5f6', borderWidth: 0 }} inputStyle={{ fontSize: 16 }}
+            onChangeText={value => setSearch(Array.from(value).slice(0, 255).join(''))} onSubmitEditing={() => setKeyword(search.trim())}
+            trailing={search ? <Pressable accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm" style={layout.link}
+              onPress={() => { setSearch(''); setKeyword(''); }}><Text style={layout.linkText}>Xóa</Text></Pressable> : undefined} />
+          <MonthSelector compact month={month} onSelect={selectMonth} onClear={() => selectMonth('')}
+            emptyLabel={query.from || query.to ? 'Khoảng ngày tùy chọn' : 'Tất cả thời gian'} />
+          <LedgerFilters value={query} onWalletUnavailable={clearWalletFilter} includeClosed month={month}
+            onReset={() => { setMonth(''); setQuery({}); }} onApply={value => {
+              if (value.from || value.to) setMonth('');
+              const category = categories.data?.items.find(item => item.code === value.categoryCode);
+              const categoryCode = category && query.type && category.type !== query.type ? undefined : value.categoryCode || undefined;
+              setQuery({ ...value, type: query.type, categoryCode });
+            }} leading={<LedgerChips>{([['Tất cả', undefined], ['Thu', 'INCOME'], ['Chi', 'EXPENSE']] as const).map(([label, type]) =>
+              <LedgerChip key={label} label={label} selected={query.type === type} onPress={() => selectType(type)} />)}</LedgerChips>}
+            categoryOptions={categoryOptions} categoryDisabled={!categories.data}
+            categoryFeedback={categories.error ? <><Notice error>Chưa tải được danh mục.</Notice>
+              <Button secondary title="Tải lại danh mục" onPress={() => void categories.reload()} /></>
+              : categories.loading ? <Text style={finance.caption}>Đang tải danh mục…</Text>
+              : categories.data?.activeOnly ? <Text style={finance.caption}>Đang hiển thị các danh mục đang dùng.</Text> : undefined} />
+        </View>
         <LedgerPendingAction pending={pending} />
+        <View style={[finance.row, layout.listHeading]}>
+          <Text accessibilityRole="header" style={[finance.body, { fontWeight: '700' }]}>Lịch sử thu chi</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/activities')} style={[finance.row, layout.link]}>
+            <Text style={layout.linkText}>Lịch sử tổng hợp</Text><FinanceIcon name="section-next" />
+          </Pressable>
+        </View>
         <View style={layout.rows}>
           {list.items.map((row, index) => <Fragment key={row.id}>
             {list.items[index - 1]?.occurredOn !== row.occurredOn && <Text style={ui.day}>{dateLabel(row.occurredOn)}</Text>}
@@ -106,6 +116,10 @@ function TransactionsScreen({ params }: { params: HistoryParams }) {
 const layout = StyleSheet.create({
   header: { alignItems: 'center', flexDirection: 'row', paddingHorizontal: 18, minHeight: 64 },
   title: { color: colors.ink, flex: 1, fontSize: 34, lineHeight: 42, fontWeight: '700' },
-  content: { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 16, gap: 20 },
+  content: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 20, gap: 12 },
+  controls: { padding: 12, gap: 8 },
+  listHeading: { justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 0 },
+  link: { minHeight: 44, justifyContent: 'center', gap: 4 },
+  linkText: { fontSize: 14, fontWeight: '700', color: '#00796f' },
   rows: { gap: 1 },
 });

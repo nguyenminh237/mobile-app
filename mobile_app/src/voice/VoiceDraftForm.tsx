@@ -3,7 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import type { Category, VoiceDraft, WalletResponse } from '../api/contracts';
 import { FinanceButton, FinanceIcon, FinanceMoneyField, FinanceNote, finance, formatDong } from '../components/FinanceUI';
 import { dateLabel, LedgerChoice, LedgerIcon } from '../components/LedgerUI';
-import { Available, LedgerDateField } from '../components/LedgerFields';
+import { Available } from '../components/LedgerFields';
+import { CalendarDayField } from '../components/CalendarPicker';
 import { FormField } from '../components/FormField';
 import { colors } from '../components/ui';
 import { changeVoiceType, editVoiceDraft, validateVoiceEdit, type VoiceCommand } from './draft-form';
@@ -70,8 +71,8 @@ export function VoiceDraftForm({ draft, wallets, categories, blocked, busy, onCo
         .map(row => ({ value: row.code, label: row.label }))} error={errors.categoryCode} disabled={busy}
         leading={<FinanceIcon name="voice-category" />} icon={edit.categoryCode === 'FOOD' ? 'food-small' : undefined}
         onPick={categoryCode => setEdit({ ...edit, categoryCode })} />}
-      <LedgerDateField inline value={edit.occurredOn} editable={!busy} error={errors.occurredOn}
-        onChangeText={occurredOn => setEdit({ ...edit, occurredOn })} />
+      <CalendarDayField label="Ngày giao dịch" value={edit.occurredOn} disabled={busy} error={errors.occurredOn}
+        onChange={occurredOn => setEdit({ ...edit, occurredOn })} />
       {edit.type === 'TRANSFER' ? <>
         <LedgerChoice label="Ví nguồn" value={edit.sourceWalletId} options={options} icon="wallet" error={errors.sourceWalletId}
           disabled={busy} onPick={sourceWalletId => setEdit({ ...edit, sourceWalletId })} />

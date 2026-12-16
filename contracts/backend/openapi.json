@@ -2687,7 +2687,8 @@
     "/api/v1/recurring-expenses/{id}": {
       "put": {
         "operationId": "updateRecurringExpense",
-        "summary": "Update the defaults of a monthly rule",
+        "summary": "Update a monthly recurring expense schedule",
+        "description": "A changed firstDueOn must be today or later in Vietnam. It replaces pending occurrences. Months already recorded or skipped remain handled.",
         "security": [
           {
             "bearerAuth": []

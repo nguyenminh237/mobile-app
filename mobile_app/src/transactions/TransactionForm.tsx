@@ -73,13 +73,16 @@ export function TransactionForm({ initial, draft, expenseOnly = false, blocked =
       disabled={disabled || categories.loading || !!categories.error} onPick={value => {
         setCategory(value); setErrors(current => ({ ...current, categoryCode: '' }));
       }} />
-    <LedgerFields fields="date" value={fields} onChange={setFields} disabled={disabled} errors={errors} />
     <LedgerChoice label="Ví" value={walletId} options={eligible.map(row => ({ value: row.id, label: row.name }))}
       error={errors.walletId} icon="wallet" disabled={disabled || wallets.loading || !!wallets.error} onPick={value => {
         setWallet(value); setErrors(current => ({ ...current, walletId: '' }));
       }} />
-    <LedgerFields fields="note" value={fields} onChange={setFields} disabled={disabled} errors={errors} />
     <Available wallet={wallet} />
+    <LedgerFields fields="date" value={fields} onChange={value => {
+      setFields(value);
+      setErrors(current => ({ ...current, occurredOn: '' }));
+    }} disabled={disabled} errors={errors} />
+    <LedgerFields fields="note" value={fields} onChange={setFields} disabled={disabled} errors={errors} />
     {!initial && type === 'EXPENSE' && <BudgetPreview amount={fields.amount} date={fields.occurredOn} category={categoryCode} />}
     {(wallets.loading || categories.loading) && <ActivityIndicator accessibilityLabel="Đang tải ví và danh mục" />}
     {!!wallets.error && <><Notice error>{errorMessage(wallets.error)}</Notice><Button secondary title="Tải lại ví" onPress={() => { void wallets.reload(); }} /></>}

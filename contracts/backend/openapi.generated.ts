@@ -541,7 +541,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update the defaults of a monthly rule */
+        /**
+         * Update a monthly recurring expense schedule
+         * @description A changed firstDueOn must be today or later in Vietnam. It replaces pending occurrences. Months already recorded or skipped remain handled.
+         */
         put: operations["updateRecurringExpense"];
         post?: never;
         /** Stop a monthly rule */

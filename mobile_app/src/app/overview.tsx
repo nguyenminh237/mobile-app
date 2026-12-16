@@ -1,6 +1,6 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
-import { ScrollView, Pressable, Text, View } from 'react-native';
+import { ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useApp } from '../components/AppProvider';
@@ -35,7 +35,7 @@ export default function Overview() {
   const view = read.data && overviewView(read.data);
   const goal = goals.data?.items[0];
   return <SafeAreaView style={viewport.surface}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 24, gap: 14 }]}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, layout.content]}>
       <View style={[finance.row, { minHeight: 50, gap: 14 }]}>
         <View style={{ width: 50, height: 50, borderRadius: 25, backgroundColor: '#def2ef', alignItems: 'center', justifyContent: 'center' }}>
           <FinanceIcon name="profile" />
@@ -58,12 +58,13 @@ export default function Overview() {
       <ReadFeedback read={read} name="tổng quan">
         {view && <LinearGradient colors={['#008f83', '#00796f']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           style={{ borderRadius: 16, gap: 10, paddingHorizontal: 20, paddingVertical: 12 }}>
-          <View style={[finance.row, { justifyContent: 'space-between' }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: 'white', fontSize: 16, fontWeight: '700' }}>Số dư hiện tại</Text>
-              <Text style={{ color: 'white', fontWeight: '700', fontSize: 34 }}>{formatDong(view.totals.balance)}</Text>
-            </View><FinanceIcon name="balance-wallet" />
+          <View style={[finance.row, layout.sectionHeading]}>
+            <Text style={layout.balanceLabel}>Số dư hiện tại</Text>
+            <Pressable accessibilityRole="button" onPress={() => router.navigate('/wallets')} style={layout.link}>
+              <Text style={[layout.linkText, { color: 'white' }]}>Xem các ví</Text>
+            </Pressable>
           </View>
+          <Text style={{ color: 'white', fontWeight: '700', fontSize: 34 }}>{formatDong(view.totals.balance)}</Text>
           <View style={{ borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.42)', paddingTop: 10, flexDirection: 'row' }}>
             {([{ label: 'Đã phân bổ', value: view.totals.allocated, icon: 'layers' },
               { label: 'Khả dụng', value: view.totals.available, icon: 'balance-coins' }] as const).map((item, index) =>
@@ -77,20 +78,52 @@ export default function Overview() {
           </View>
         </LinearGradient>}
       </ReadFeedback>
-      <View style={[finance.card, { gap: 3, paddingHorizontal: 10, paddingBottom: 8, boxShadow: '0 2px 4px #141b3814' }]}>
+      <View style={{ gap: 8 }}>
+        <FinanceButton compact icon="plus" title="Thêm giao dịch" onPress={() => router.push('/transactions/new')} />
+        <View style={layout.quickActions}>
+          <FinanceButton compact wide variant="tint" icon="voice-mic" title="Giọng nói" onPress={() => router.push('/voice')} />
+          <FinanceButton compact wide variant="tint" icon="preview-wallet" title="Chuyển ví" onPress={() => router.push('/transfers/new')} />
+        </View>
+      </View>
+      <View style={[finance.card, layout.section]}>
+        <View style={[finance.row, layout.sectionHeading]}>
+          <Text accessibilityRole="header" style={layout.sectionTitle}>Thu chi theo tháng</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/reports', params: { month } })}
+            style={[finance.row, layout.link]}>
+            <Text style={layout.linkText}>Báo cáo</Text><FinanceIcon name="section-next" />
+          </Pressable>
+        </View>
         <MonthSelector compact month={month} onSelect={setMonth} />
         {view && <MonthTotals dashboard summary={view.monthSummary} />}
       </View>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <FinanceButton compact wide icon="plus" title="Thêm giao dịch" onPress={() => router.push('/transactions/new')} />
-        <FinanceButton compact wide variant="tint" icon="voice-mic" title="Nhập giọng nói" onPress={() => router.push('/voice')} />
-      </View>
+      {view && <View style={[finance.card, layout.section]}>
+        <View style={[finance.row, layout.sectionHeading]}>
+          <Text accessibilityRole="header" style={layout.sectionTitle}>Giao dịch gần đây</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/transactions', params: { allTime: 'true' } })}
+            style={[finance.row, layout.link]}>
+            <Text style={layout.linkText}>Xem tất cả</Text><FinanceIcon name="section-next" />
+          </Pressable>
+        </View>
+        {!view.recentTransactions.length && <Text style={finance.caption}>Chưa có khoản thu hoặc chi.</Text>}
+        {view.recentTransactions.slice(0, 3).map(row => {
+          const expense = row.type === 'EXPENSE';
+          return <Pressable key={row.id} accessibilityRole="button" style={[finance.row, layout.transaction]}
+            onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: row.id } })}>
+            <View style={{ width: 48, height: 44, borderRadius: 12, backgroundColor: expense ? '#ffefed' : '#e8f5eb', alignItems: 'center', justifyContent: 'center' }}>
+              <FinanceIcon name={expense ? row.categoryCode === 'FOOD' ? 'food' : 'down' : 'briefcase'} />
+            </View>
+            <View style={{ flex: 1 }}><Text style={finance.body} numberOfLines={2}>{row.note || row.categoryLabel}</Text>
+              <Text style={finance.caption} numberOfLines={2}>{[dateLabel(row.occurredOn), row.walletName].filter(Boolean).join(' · ')}</Text></View>
+            <Text style={[finance.body, layout.transactionAmount, { color: expense ? negative : positive }]}>{(expense ? '−' : '+') + formatDong(row.amount)}</Text>
+          </Pressable>;
+        })}
+      </View>}
       <BudgetOverview month={month} />
       <FinanceButton compact variant="outline" title={dueCount ? `Khoản chi định kỳ · ${dueCount} đến hạn` : 'Khoản chi định kỳ'}
         onPress={() => router.push('/recurring')} />
       {goal && <Pressable accessibilityRole="button" accessibilityLabel={'Xem ' + goal.name}
         onPress={() => router.push({ pathname: '/goals/[id]', params: { id: goal.id } })}
-        style={[finance.card, finance.row, { padding: 12, boxShadow: '0 2px 4px #141b3814' }]}>
+        style={[finance.card, finance.row, { padding: 12 }]}>
         <View style={{ width: 50, height: 48, borderRadius: 13, backgroundColor: '#def2ef', alignItems: 'center', justifyContent: 'center' }}>
           <FinanceIcon name={goalIllustration(goal.name) === 'laptop' ? 'overview-laptop' : 'piggy-active'} />
         </View>
@@ -105,38 +138,20 @@ export default function Overview() {
           </View>
         </View>
       </Pressable>}
-      {view && <>
-        <View style={[finance.row, { justifyContent: 'space-between', marginTop: 8 }]}>
-          <Text accessibilityRole="header" style={[finance.text, { fontWeight: '700' }]}>Giao dịch gần đây</Text>
-          <Pressable accessibilityRole="button" hitSlop={6} onPress={() => router.push({ pathname: '/transactions', params: { allTime: 'true' } })} style={[finance.row, { gap: 3 }]}>
-            <Text style={{ color: colors.primary, fontSize: 14, fontWeight: '700' }}>Xem tất cả</Text><FinanceIcon name="section-next" />
-          </Pressable>
-        </View>
-        {!view.recentTransactions.length && <Notice>Chưa có khoản thu hoặc chi.</Notice>}
-        {view.recentTransactions.map(row => {
-          const expense = row.type === 'EXPENSE';
-          return <Pressable key={row.id} accessibilityRole="button" style={[finance.row, { gap: 12 }]}
-            onPress={() => router.push({ pathname: '/transactions/[id]', params: { id: row.id } })}>
-            <View style={{ width: 48, height: 44, borderRadius: 12, backgroundColor: expense ? '#ffefed' : '#e8f5eb', alignItems: 'center', justifyContent: 'center' }}>
-              <FinanceIcon name={expense ? row.categoryCode === 'FOOD' ? 'food' : 'down' : 'briefcase'} />
-            </View>
-            <View style={{ flex: 1 }}><Text style={finance.body}>{row.note || row.categoryLabel}</Text>
-              <Text style={finance.caption}>{[dateLabel(row.occurredOn), row.walletName].filter(Boolean).join(' · ')}</Text></View>
-            <Text style={[finance.text, { color: expense ? negative : positive, fontWeight: '700' }]}>{(expense ? '−' : '+') + formatDong(row.amount)}</Text>
-          </Pressable>;
-        })}
-        <FinanceButton compact variant="outline" title="Báo cáo tháng" onPress={() => router.push({ pathname: '/reports', params: { month } })} />
-        <Text accessibilityRole="header" style={[finance.text, { marginTop: 8, fontWeight: '700' }]}>Các ví hiện tại</Text>
-        {!view.wallets.length && <Notice>Chưa có ví.</Notice>}
-        {view.wallets.map(wallet => <View key={wallet.id} style={[finance.card, { padding: 12, gap: 3 }]}>
-          <Text style={[finance.body, { fontWeight: '700' }]}>{wallet.name}</Text>
-          <Text style={finance.body}>Số dư · {formatDong(wallet.balance)}</Text>
-          <Text style={finance.caption}>Đã phân bổ · {formatDong(wallet.allocated)}</Text>
-          <Text style={finance.caption}>Khả dụng · {formatDong(wallet.available)}</Text>
-        </View>)}
-      </>}
-      {!view && <FinanceButton compact variant="outline" title="Báo cáo tháng" onPress={() => router.push({ pathname: '/reports', params: { month } })} />}
     </ScrollView>
     <FinanceTabs selected="/overview" />
   </SafeAreaView>;
 }
+
+const layout = StyleSheet.create({
+  content: { paddingHorizontal: 14, paddingTop: 6, paddingBottom: 24, gap: 14 },
+  section: { paddingHorizontal: 12, paddingVertical: 8, gap: 6 },
+  sectionHeading: { justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 0 },
+  sectionTitle: { color: colors.ink, fontSize: 18, fontWeight: '700' },
+  balanceLabel: { color: 'white', fontSize: 16, fontWeight: '700' },
+  link: { minHeight: 44, justifyContent: 'center', gap: 4 },
+  linkText: { color: '#00796f', fontSize: 14, fontWeight: '700' },
+  quickActions: { flexDirection: 'row', gap: 8 },
+  transaction: { gap: 10, minHeight: 58, borderTopWidth: 1, borderColor: colors.border, paddingVertical: 7 },
+  transactionAmount: { maxWidth: '44%', fontWeight: '700', textAlign: 'right' },
+});

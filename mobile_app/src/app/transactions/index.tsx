@@ -5,7 +5,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import type { TransactionResponse } from '../../api/contracts';
 import { usePagedList } from '../../activities/usePagedList';
 import { useApp } from '../../components/AppProvider';
-import { DebugPanel } from '../../components/DebugPanel';
 import { FormField } from '../../components/FormField';
 import { LedgerFilters } from '../../components/LedgerFilters';
 import { LedgerListFeedback } from '../../components/LedgerListFeedback';
@@ -29,6 +28,7 @@ export default function Transactions() {
   });
   const pending = useLedgerPending();
   const [query, setQuery] = useState<TransactionQuery>({}), [category, setCategory] = useState('');
+  const clearWalletFilter = useCallback(() => setQuery(current => ({ ...current, walletId: undefined })), []);
   const read = useCallback((page: number) => transactionsApi(session).listTransactions({
     ...query, ...(month ? monthRange(month) : undefined), page, size: 20,
   }), [session, query, month]);
@@ -47,7 +47,8 @@ export default function Transactions() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, layout.content]}>
         <MonthSelector month={month} onSelect={selectMonth} onClear={() => selectMonth('')}
           emptyLabel={query.from || query.to ? 'Khoảng ngày tùy chọn' : 'Tất cả thời gian'} />
-        <LedgerFilters value={query} onReset={() => { setCategory(''); setQuery({}); }} onApply={value => {
+        <LedgerFilters value={query} onWalletUnavailable={clearWalletFilter}
+          onReset={() => { setCategory(''); setQuery({}); }} onApply={value => {
           if (value.from || value.to) setMonth('');
           setQuery({ ...value, type: query.type, categoryCode: category.trim().toUpperCase() || undefined });
         }} leading={<LedgerChips>{([['Tất cả', undefined], ['Thu', 'INCOME'], ['Chi', 'EXPENSE']] as const).map(([label, type]) =>
@@ -67,7 +68,6 @@ export default function Transactions() {
           </Fragment>)}
           <LedgerListFeedback state={list} />
         </View>
-        {__DEV__ && <DebugPanel />}
       </ScrollView>
       <FinanceTabs selected="/transactions" />
     </KeyboardAvoidingView>

@@ -2,19 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { LedgerPendingAction } from '../components/LedgerPendingAction';
 import { useLedgerPending, useLedgerRefresh } from '../components/useLedgerPending';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import type { WalletList } from '../api/contracts';
-import { errorMessage } from '../api/errors';
+import type { WalletList, WalletResponse } from '../api/contracts';
+import { ClientError, errorMessage } from '../api/errors';
 import { useApp } from '../components/AppProvider';
 import { PendingAction } from '../components/PendingAction';
 import { usePending } from '../components/usePending';
 import { Button, Notice, colors, viewport } from '../components/ui';
 import { FinanceIcon, FinanceTabs, finance, formatDong } from '../components/FinanceUI';
 import { walletsApi } from '../wallets/api';
+import { closeWallet, walletCloseProblem } from '../wallets/close-wallet';
 import { totalBalance } from '../wallets/money';
-import { DebugPanel } from '../components/DebugPanel';
 import { SavingsPendingAction, useSavingsPending } from '../savings/SavingsPendingAction';
 export default function Wallets() {
   const { session, state, revision, ledgerRefresh } = useApp(), pending = usePending();
@@ -22,6 +22,10 @@ export default function Wallets() {
   const savingsPending = useSavingsPending();
   const [refreshing, setRefreshing] = useState(false);
   const [list, setList] = useState<WalletList>(), [error, setError] = useState<unknown>(), [loading, setLoading] = useState(true);
+  const [confirmWalletId, setConfirmWalletId] = useState<string>();
+  const [closing, setClosing] = useState(false);
+  const [closeFeedback, setCloseFeedback] = useState<{ text: string; error?: boolean }>();
+  const closeLock = useRef(false);
   const sequence = useRef(0), epoch = session.epoch, owner = state.user!.id;
   const load = useCallback(async () => {
     const read = ++sequence.current; setLoading(true); setError(undefined);
@@ -47,6 +51,43 @@ export default function Wallets() {
   function refreshWallets() {
     setRefreshing(true);
     void load().finally(() => setRefreshing(false));
+  }
+
+  const walletToClose = list?.items.find(wallet => wallet.id === confirmWalletId);
+  const closeProblem = walletToClose && walletCloseProblem(walletToClose);
+  const closeBlocked = closing || loading || !!error || !!refresh?.busy;
+
+  async function applyClose(wallet: WalletResponse) {
+    if (closeLock.current || closeBlocked || walletCloseProblem(wallet)) return;
+    closeLock.current = true;
+    setClosing(true);
+    setCloseFeedback(undefined);
+    try {
+      const closed = await closeWallet(session, wallet);
+      if (session.epoch !== epoch) return;
+      // Ignore older list responses, then remove the confirmed closed wallet immediately.
+      sequence.current++;
+      setList(current => current && { ...current, items: current.items.filter(item => item.id !== closed.id) });
+      setLoading(false);
+      setConfirmWalletId(undefined);
+      setCloseFeedback({ text: 'Đã đóng ví ' + closed.name + '. Lịch sử giao dịch vẫn được lưu.' });
+      await ledgerRefresh.refresh('wallet-close:' + closed.id + ':' + closed.version, { kind: 'wallet', walletIds: [closed.id], months: [] })
+        .catch(() => { /* LedgerPendingAction lets the user retry the reads. */ });
+    } catch (failure) {
+      if (session.epoch !== epoch) return;
+      setConfirmWalletId(undefined);
+      let text = errorMessage(failure);
+      if (failure instanceof ClientError && failure.code === 'WALLET_NOT_EMPTY') {
+        text = 'Ví vẫn còn số dư hoặc tiền đã phân bổ. Hãy kiểm tra lại trước khi đóng.';
+      } else if (failure instanceof ClientError && failure.code === 'STALE_RESOURCE') {
+        text = 'Ví vừa thay đổi. Hãy kiểm tra số dư mới rồi xác nhận lại.';
+      }
+      setCloseFeedback({ text, error: true });
+      await load();
+    } finally {
+      closeLock.current = false;
+      setClosing(false);
+    }
   }
 
   return <SafeAreaView style={viewport.surface}>
@@ -78,6 +119,7 @@ export default function Wallets() {
           <FinanceIcon name="goal-plus" /><Text style={layout.addLabel}>Thêm ví</Text>
         </Pressable>
       </View>
+      <Notice error={closeFeedback?.error}>{closeFeedback?.text}</Notice>
       {list?.items.length === 0 && <Notice>Chưa có ví đang mở.</Notice>}
       {list?.items.map(wallet => <View key={wallet.id} style={[finance.card, layout.wallet]}>
         <View style={finance.row}>
@@ -92,6 +134,12 @@ export default function Wallets() {
           <Text style={finance.caption}>Đã phân bổ · {formatDong(wallet.allocated)}</Text>
           <Text style={finance.caption}>Khả dụng · {formatDong(wallet.available)}</Text>
         </View>}
+        <Pressable accessibilityRole="button" accessibilityLabel={'Đóng ví ' + wallet.name}
+          disabled={closeBlocked} accessibilityState={{ disabled: closeBlocked }}
+          style={[layout.closeLink, closeBlocked && { opacity: 0.5 }]}
+          onPress={() => { setCloseFeedback(undefined); setConfirmWalletId(wallet.id); }}>
+          <Text style={layout.closeLabel}>Đóng ví</Text>
+        </Pressable>
       </View>)}
       <View style={[finance.card, layout.links]}>
         {links.map(({ title, href, icon }, index) => <Pressable key={href} accessibilityRole="button"
@@ -102,8 +150,23 @@ export default function Wallets() {
         </Pressable>)}
       </View>
       <Button title="Đăng xuất" secondary onPress={() => { void session.logout(); }} />
-      {__DEV__ && <DebugPanel />}
     </ScrollView>
+    {walletToClose && <Modal transparent visible animationType="fade"
+      onRequestClose={() => { if (!closing) setConfirmWalletId(undefined); }}>
+      <View style={layout.modalShade}>
+        <ScrollView style={layout.modalScroll} contentContainerStyle={layout.modalContent} bounces={false}>
+          <View accessibilityViewIsModal style={[finance.card, layout.dialog]}>
+            <Text accessibilityRole="header" style={finance.title}>Đóng ví {walletToClose.name}?</Text>
+            <Text style={finance.body}>Ví đã đóng sẽ rời danh sách ví đang mở. Các giao dịch cũ vẫn được giữ trong lịch sử.</Text>
+            <Notice error>{closeProblem}</Notice>
+            <Button secondary title={closeProblem ? 'Quay lại' : 'Hủy'} disabled={closing}
+              onPress={() => setConfirmWalletId(undefined)} />
+            {!closeProblem && <Button danger title="Xác nhận đóng ví" busy={closing} disabled={closeBlocked}
+              onPress={() => { void applyClose(walletToClose); }} />}
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>}
     <FinanceTabs selected="/wallets" />
   </SafeAreaView>;
 }
@@ -122,6 +185,12 @@ const layout = StyleSheet.create({
   walletIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.tint, alignItems: 'center', justifyContent: 'center' },
   walletAmount: { maxWidth: '48%', textAlign: 'right', fontWeight: '700' },
   walletDetails: { borderTopWidth: 1, borderColor: colors.border, paddingTop: 8, flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4 },
+  closeLink: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
+  closeLabel: { color: colors.error, fontSize: 16, fontWeight: '700' },
+  modalShade: { flex: 1, backgroundColor: 'rgba(20, 27, 56, 0.42)', paddingHorizontal: 20 },
+  modalScroll: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  modalContent: { flexGrow: 1, justifyContent: 'center', paddingVertical: 24 },
+  dialog: { padding: 20, gap: 12, backgroundColor: colors.background },
   links: { paddingHorizontal: 12 },
   link: { paddingVertical: 12, minHeight: 48 },
   divider: { borderTopWidth: 1, borderColor: colors.border },

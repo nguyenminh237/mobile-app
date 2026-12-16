@@ -6,7 +6,6 @@ import type { TransactionResponse, WalletResponse } from '../../api/contracts';
 import { ClientError, errorMessage } from '../../api/errors';
 import { useApp } from '../../components/AppProvider';
 import { formatDong } from '../../components/FinanceUI';
-import { DebugPanel } from '../../components/DebugPanel';
 import { LedgerPendingAction } from '../../components/LedgerPendingAction';
 import { dateLabel, LedgerHeader, LedgerIcon, transactionSourceLabel, type LedgerGlyph } from '../../components/LedgerUI';
 import { useLedgerPending, useLedgerRefresh } from '../../components/useLedgerPending';
@@ -131,7 +130,6 @@ function TransactionDetailScreen({ id }: { id: string }) {
                 setDraft(undefined); setDeleting(false); setReview(undefined); setError(undefined);
               }} />}
             </>}
-        {__DEV__ && !draft && <DebugPanel />}
       </ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;

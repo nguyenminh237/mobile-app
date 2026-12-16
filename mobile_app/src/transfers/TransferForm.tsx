@@ -4,7 +4,6 @@ import { ActivityIndicator, Text } from 'react-native';
 import { ClientError, errorMessage, fieldErrors } from '../api/errors';
 import type { TransferInput } from '../api/contracts';
 import { useApp } from '../components/AppProvider';
-import { DebugPanel } from '../components/DebugPanel';
 import { Available, LedgerFields, validateFields } from '../components/LedgerFields';
 import { LedgerChoice } from '../components/LedgerUI';
 import { useLedgerRead } from '../components/useLedgerRead';
@@ -56,6 +55,5 @@ export function TransferForm({ blocked, submit }: { blocked: boolean; submit: (i
     <LedgerFields fields="note" value={fields} onChange={setFields} disabled={disabled} errors={errors} />
     {!!error && !blocked && <Notice error>{errorMessage(error)}</Notice>}
     <Button title="Chuyển tiền" busy={busy} disabled={disabled} onPress={() => { void save(); }} />
-    {__DEV__ && <DebugPanel />}
   </>;
 }

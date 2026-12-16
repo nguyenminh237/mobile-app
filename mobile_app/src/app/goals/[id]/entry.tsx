@@ -12,7 +12,6 @@ import { useGoal } from '../../../savings/useGoal';
 import { ReadFeedback } from '../../../savings/GoalUI';
 import { entryFields, entryPreview, goalActions } from '../../../savings/goal-entry-form';
 import { SavingsPendingAction, useSavingsPending } from '../../../savings/SavingsPendingAction';
-import { DebugPanel } from '../../../components/DebugPanel';
 
 export default function GoalEntry() {
   const { id, type: kind } = useLocalSearchParams<{ id: string; type?: string }>();
@@ -112,7 +111,6 @@ export default function GoalEntry() {
           <Text style={[finance.body, { color: colors.primary, fontWeight: '700' }]}>Thêm ghi chú</Text>
         </Pressable>}
         <FinanceNote>{type === 'ALLOCATE' ? 'Phân bổ không làm tăng chi tiêu.' : 'Rút tiền chỉ trả lại phần khả dụng của ví gốc.'}</FinanceNote>
-        {__DEV__ && <DebugPanel />}
       </ScrollView>
       <FinanceActionBar>
         {confirm ? <>

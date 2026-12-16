@@ -5,7 +5,6 @@ import { Image } from 'expo-image';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ClientError, errorMessage } from '../../api/errors';
 import { useApp } from '../../components/AppProvider';
-import { DebugPanel } from '../../components/DebugPanel';
 import { FinanceButton, FinanceHeader, FinanceNote, FinanceTabs, finance } from '../../components/FinanceUI';
 import { LedgerChoice } from '../../components/LedgerUI';
 import { LedgerPendingAction } from '../../components/LedgerPendingAction';
@@ -204,7 +203,6 @@ export default function VoiceEntry() {
             <Text style={layout.linkText}>Chuyển ví bằng tay</Text>
           </Pressable>
         </View>}
-        {__DEV__ && take.phase !== 'recording' && !analysis.busy && <DebugPanel />}
       </ScrollView>
       <FinanceTabs selected="/transactions" voice />
     </KeyboardAvoidingView>

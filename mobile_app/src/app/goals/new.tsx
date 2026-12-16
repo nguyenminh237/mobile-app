@@ -13,7 +13,6 @@ import { GoalForm, type GoalDraft } from '../../savings/GoalForm';
 import { goalFields, walletFromReceipt } from '../../savings/goal-form';
 import { ReadFeedback } from '../../savings/GoalUI';
 import { SavingsPendingAction, useSavingsPending } from '../../savings/SavingsPendingAction';
-import { DebugPanel } from '../../components/DebugPanel';
 
 export default function NewGoal() {
   const { session, savings, walletReturn } = useApp(), epoch = session.epoch;
@@ -72,7 +71,6 @@ export default function NewGoal() {
             walletReturn.begin(token, epoch);
             router.push({ pathname: '/wallet-add', params: { goalDraft: token } });
           }} />
-        {__DEV__ && <DebugPanel />}
       </ScrollView>
       <FinanceActionBar>
         <FinanceButton title="Tạo mục tiêu" busy={busy} disabled={disabled || !wallets.data || !!returned} onPress={() => { void submit(); }} />

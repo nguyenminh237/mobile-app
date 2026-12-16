@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getOverview } from '../src/activities/overview-api';
 import { overviewView } from '../src/reports/overview-view';
-import { json, ledgerSession, month, overview, closed } from './savings-reports-fixture';
+import { activeWalletFilter, walletFilterOptions } from '../src/wallets/wallet-choices';
+import { json, ledgerSession, month, overview, closed, regular, saving } from './savings-reports-fixture';
 
-test('overview uses one snapshot, includes closed wallets and preserves order, net and exact amounts', async () => {
+test('overview hides closed wallets and their labels, using one snapshot and preserving history and totals', async () => {
   let count = 0;
   const session = await ledgerSession(async request => {
     count++;
@@ -12,10 +13,28 @@ test('overview uses one snapshot, includes closed wallets and preserves order, n
     return json(overview);
   });
   const snapshot = await getOverview(session, month);
-  const view = overviewView({ ...snapshot, recentTransactions: [...snapshot.recentTransactions, ...snapshot.recentTransactions] });
+  const recent = [...snapshot.recentTransactions, ...snapshot.recentTransactions];
+  recent[0] = { ...recent[0], walletId: closed.id, walletName: closed.name };
+  recent[1] = { ...recent[1], walletId: regular.id, walletName: regular.name };
+  const view = overviewView({ ...snapshot, recentTransactions: recent });
   assert.equal(count, 1);
   assert.equal(view.totals.balance, '9007199254740999');
-  assert.equal(view.wallets[2].id, closed.id);
+  assert.deepEqual(view.wallets.map(wallet => wallet.id), [regular.id, saving.id]);
+  assert.equal(view.recentTransactions[0].walletName, undefined);
+  assert.equal(view.recentTransactions[1].walletName, regular.name);
+  assert.equal(recent[0].walletName, closed.name);
   assert.equal(view.monthSummary.net, '-9007199254740999');
   assert.deepEqual(view.recentTransactions.map(r => r.id), [...overview.recentTransactions, ...overview.recentTransactions.slice(0, 2)].map(r => r.id));
+});
+
+test('wallet selectors hide closed choices and clear a selected ID once the active list arrives', () => {
+  assert.deepEqual(walletFilterOptions(overview.wallets), [
+    { value: '', label: 'Tất cả ví' },
+    { value: regular.id, label: regular.name },
+    { value: saving.id, label: saving.name },
+  ]);
+  assert.equal(activeWalletFilter(undefined, closed.id), closed.id);
+  assert.equal(activeWalletFilter(overview.wallets, closed.id), undefined);
+  assert.equal(activeWalletFilter([regular, saving], closed.id), undefined);
+  assert.equal(activeWalletFilter(overview.wallets, saving.id), saving.id);
 });

@@ -13,7 +13,6 @@ import { GoalChange, type GoalChangeResult } from '../../../savings/change-goal'
 import { GoalChangeReview } from '../../../savings/GoalChangeReview';
 import { goalActions } from '../../../savings/goal-entry-form';
 import { SavingsPendingAction, useSavingsPending } from '../../../savings/SavingsPendingAction';
-import { DebugPanel } from '../../../components/DebugPanel';
 
 const entryDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' });
 
@@ -97,7 +96,6 @@ export default function GoalDetail() {
           onPress={() => { if (snapshot && source) void apply(() => change.write(snapshot, source, { type: confirm })); }} />
         <Button secondary title="Hủy" disabled={busy} onPress={() => setConfirm(undefined)} />
       </View>}
-      {__DEV__ && <DebugPanel />}
     </ScrollView>
   </SafeAreaView>;
 }

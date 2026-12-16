@@ -15,7 +15,6 @@ import { ReadFeedback } from '../../../savings/GoalUI';
 import { SavingsPendingAction, useSavingsPending } from '../../../savings/SavingsPendingAction';
 import { errorMessage, fieldErrors } from '../../../api/errors';
 import type { Goal, WalletResponse } from '../../../api/contracts';
-import { DebugPanel } from '../../../components/DebugPanel';
 
 export default function EditGoal() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -84,7 +83,6 @@ export default function EditGoal() {
             <Button title="Lưu thay đổi" busy={busy} disabled={!draft || !base || !editable || !!pending.record || pending.loading || !!pending.error}
               onPress={() => { if (base && wallet.data) submit(base, wallet.data); }} />
           </>}
-        {__DEV__ && <DebugPanel />}
       </ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;

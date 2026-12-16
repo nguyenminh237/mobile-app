@@ -10,7 +10,6 @@ import { FinanceActionBar, FinanceMoneyField } from './FinanceUI';
 import { errorMessage, fieldErrors, ClientError } from '../api/errors';
 import type { WalletKind } from '../api/contracts';
 import { normalizeWallet } from '../wallets/validation';
-import { DebugPanel } from './DebugPanel';
 export function WalletForm({ first, initialKind = 'REGULAR', onBack, onDone }: {
   first?: boolean; initialKind?: WalletKind; onBack: () => void; onDone?: (id?: string) => void;
 }) {
@@ -59,7 +58,6 @@ export function WalletForm({ first, initialKind = 'REGULAR', onBack, onDone }: {
         {first && <View style={{ flexDirection: 'row', gap: 12 }}>
           <Icon name="info" /><Text style={[styles.text, { flex: 1, fontSize: 16 }]}>Nhập số tiền bạn đang có. Số dư ban đầu chỉ được thiết lập một lần.</Text>
         </View>}
-        {__DEV__ && <DebugPanel />}
       </ScrollView>
       <FinanceActionBar inset={first ? 24 : 20}>
         <Button title={first ? 'Bắt đầu' : 'Tạo ví'} busy={busy} disabled={blocked} onPress={() => { void submit(); }} />

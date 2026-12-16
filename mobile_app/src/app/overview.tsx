@@ -17,7 +17,6 @@ import { vietnamToday } from '../transactions/ledger-validation';
 import { getOverview } from '../activities/overview-api';
 import { overviewView } from '../reports/overview-view';
 import { MonthSelector, MonthTotals } from '../reports/ReportUI';
-import { DebugPanel } from '../components/DebugPanel';
 
 const progressFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: 'numeric', month: 'long', year: 'numeric' });
@@ -115,7 +114,7 @@ export default function Overview() {
               <FinanceIcon name={expense ? row.categoryCode === 'FOOD' ? 'food' : 'down' : 'briefcase'} />
             </View>
             <View style={{ flex: 1 }}><Text style={finance.body}>{row.note || row.categoryLabel}</Text>
-              <Text style={finance.caption}>{dateLabel(row.occurredOn)} · {row.walletName}</Text></View>
+              <Text style={finance.caption}>{[dateLabel(row.occurredOn), row.walletName].filter(Boolean).join(' · ')}</Text></View>
             <Text style={[finance.text, { color: expense ? negative : positive, fontWeight: '700' }]}>{(expense ? '−' : '+') + formatDong(row.amount)}</Text>
           </Pressable>;
         })}
@@ -123,14 +122,13 @@ export default function Overview() {
         <Text accessibilityRole="header" style={[finance.text, { marginTop: 8, fontWeight: '700' }]}>Các ví hiện tại</Text>
         {!view.wallets.length && <Notice>Chưa có ví.</Notice>}
         {view.wallets.map(wallet => <View key={wallet.id} style={[finance.card, { padding: 12, gap: 3 }]}>
-          <Text style={[finance.body, { fontWeight: '700' }]}>{wallet.name}{wallet.closedAt ? ' · Đã đóng' : ''}</Text>
+          <Text style={[finance.body, { fontWeight: '700' }]}>{wallet.name}</Text>
           <Text style={finance.body}>Số dư · {formatDong(wallet.balance)}</Text>
           <Text style={finance.caption}>Đã phân bổ · {formatDong(wallet.allocated)}</Text>
           <Text style={finance.caption}>Khả dụng · {formatDong(wallet.available)}</Text>
         </View>)}
       </>}
       {!view && <FinanceButton compact variant="outline" title="Báo cáo tháng" onPress={() => router.push({ pathname: '/reports', params: { month } })} />}
-      {__DEV__ && <DebugPanel />}
     </ScrollView>
     <FinanceTabs selected="/overview" />
   </SafeAreaView>;

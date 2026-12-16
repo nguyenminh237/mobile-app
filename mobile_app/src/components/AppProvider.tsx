@@ -5,7 +5,6 @@ import * as Crypto from 'expo-crypto';
 import { fetch as expoFetch } from 'expo/fetch';
 import { getOrigin, environmentKey } from '../api/config';
 import { HttpClient, fetchTransport } from '../api/http';
-import { debugTransport } from '../api/debug-transport';
 import { Session } from '../auth/session';
 import { SessionStore, type KeyValueStore } from '../auth/session-store';
 import { PendingCreationStore } from '../wallets/pending-creation-store';
@@ -28,8 +27,7 @@ const secure: KeyValueStore = {
 };
 function build() {
   const origin = getOrigin(), environment = environmentKey(origin);
-  const debug = debugTransport(fetchTransport(origin, undefined, expoFetch), __DEV__);
-  const session = new Session(new HttpClient(debug.transport), new SessionStore(secure, `dacn2.session.${environment}`));
+  const session = new Session(new HttpClient(fetchTransport(origin, undefined, expoFetch)), new SessionStore(secure, `dacn2.session.${environment}`));
   const pendingStore = new PendingCreationStore(secure, environment);
   const ledgerStore = new LedgerCreationStore(secure, environment);
   const scopedReads = new ScopedReads();
@@ -47,11 +45,10 @@ function build() {
     scopedReads.clear();
     walletReturn.clear();
     ledgerRefresh.reset();
-    debug.clear();
     voiceAnalysis.cancel();
     void recording.cancel();
   });
-  return { session, pendingStore, ledgerStore, ledgerRefresh, scopedReads, walletReturn, savingsStore, debug, origin,
+  return { session, pendingStore, ledgerStore, ledgerRefresh, scopedReads, walletReturn, savingsStore, origin,
     voiceCache, recording, voiceAnalysis };
 }
 type Services = ReturnType<typeof build>;

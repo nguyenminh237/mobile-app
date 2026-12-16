@@ -12,7 +12,6 @@ import { goalsApi } from '../../savings/goals-api';
 import { GoalSummary, ReadFeedback } from '../../savings/GoalUI';
 import { SavingsPendingAction, useSavingsPending } from '../../savings/SavingsPendingAction';
 import { goalWallets } from '../../savings/goal-form';
-import { DebugPanel } from '../../components/DebugPanel';
 
 export default function Goals() {
   const router = useRouter(), { session } = useApp();
@@ -66,7 +65,6 @@ export default function Goals() {
         </ReadFeedback>
         <FinanceButton title="Tạo mục tiêu" icon="goal-plus" onPress={() => router.push('/goals/new')} />
       </View>
-      {__DEV__ && <DebugPanel />}
     </ScrollView>
     <FinanceTabs selected="/goals" />
   </SafeAreaView>;

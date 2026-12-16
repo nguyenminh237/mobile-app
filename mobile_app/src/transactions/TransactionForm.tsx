@@ -10,15 +10,20 @@ import { Button, Notice } from '../components/ui';
 import { walletsApi } from '../wallets/api';
 import { listCategories } from './categories-api';
 import { normalizeTransaction, vietnamToday } from './ledger-validation';
+import { BudgetPreview } from '../budgets/BudgetUI';
 
-export function TransactionForm({ initial, blocked = false, submit }: {
+export type TransactionDraft = Pick<TransactionResponse, 'type' | 'walletId' | 'categoryCode' | 'amount' | 'occurredOn' | 'note'>;
+
+export function TransactionForm({ initial, draft, expenseOnly = false, blocked = false, submit }: {
   initial?: TransactionResponse; blocked?: boolean;
+  draft?: TransactionDraft; expenseOnly?: boolean;
   submit: (input: TransactionInput) => Promise<void>;
 }) {
   const { session } = useApp();
-  const [type, setType] = useState(initial?.type ?? 'EXPENSE');
-  const [walletId, setWallet] = useState(initial?.walletId ?? ''), [categoryCode, setCategory] = useState(initial?.categoryCode ?? '');
-  const [fields, setFields] = useState({ amount: initial?.amount ?? '', occurredOn: initial?.occurredOn ?? vietnamToday(), note: initial?.note ?? '' });
+  const seed = initial ?? draft;
+  const [type, setType] = useState(expenseOnly ? 'EXPENSE' : seed?.type ?? 'EXPENSE');
+  const [walletId, setWallet] = useState(seed?.walletId ?? ''), [categoryCode, setCategory] = useState(seed?.categoryCode ?? '');
+  const [fields, setFields] = useState({ amount: seed?.amount ?? '', occurredOn: seed?.occurredOn ?? vietnamToday(), note: seed?.note ?? '' });
   const [busy, setBusy] = useState(false), [error, setError] = useState<unknown>(), [errors, setErrors] = useState<Record<string, string>>({});
   const locked = useRef(false);
   const wallets = useLedgerRead(useCallback(() => walletsApi(session).listWallets(), [session]));
@@ -27,11 +32,18 @@ export function TransactionForm({ initial, blocked = false, submit }: {
   const wallet = eligible.find(wallet => wallet.id === walletId);
   const activeCategories = (categories.data?.items ?? []).filter(row => row.type === type);
   useEffect(() => {
-    if (!walletId && eligible.length === 1) setWallet(eligible[0].id);
-  }, [walletId, eligible]);
+    if (!draft && !walletId && eligible.length === 1) setWallet(eligible[0].id);
+    if (draft && walletId && wallets.data && !wallet) {
+      setWallet('');
+      setErrors(current => ({ ...current, walletId: 'Ví cũ đã đóng. Hãy chọn ví đang mở.' }));
+    }
+  }, [walletId, eligible, draft, wallet, wallets.data]);
   useEffect(() => {
-    if (categoryCode && !categories.loading && !categories.error && !activeCategories.some(row => row.code === categoryCode)) setCategory('');
-  }, [categoryCode, categories.loading, categories.error, activeCategories]);
+    if (categoryCode && !categories.loading && !categories.error && !activeCategories.some(row => row.code === categoryCode)) {
+      setCategory('');
+      if (draft) setErrors(current => ({ ...current, categoryCode: 'Danh mục cũ không còn sử dụng. Hãy chọn danh mục khác.' }));
+    }
+  }, [categoryCode, categories.loading, categories.error, activeCategories, draft]);
   async function save() {
     if (locked.current || blocked || categories.loading || wallets.loading) return;
     const validation = validateFields(fields, wallet, !initial && type === 'EXPENSE');
@@ -51,19 +63,24 @@ export function TransactionForm({ initial, blocked = false, submit }: {
   }
   const disabled = busy || blocked;
   return <>
-    <LedgerChips><LedgerChip wide expense label="Chi" icon="arrow-up" selected={type === 'EXPENSE'} disabled={disabled}
+    {!expenseOnly && <LedgerChips><LedgerChip wide expense label="Chi" icon="arrow-up" selected={type === 'EXPENSE'} disabled={disabled}
       onPress={() => { if (type !== 'EXPENSE') { setCategory(''); setType('EXPENSE'); } }} />
       <LedgerChip wide label="Thu" icon="arrow-down" selected={type === 'INCOME'} disabled={disabled}
-        onPress={() => { if (type !== 'INCOME') { setCategory(''); setType('INCOME'); } }} /></LedgerChips>
+        onPress={() => { if (type !== 'INCOME') { setCategory(''); setType('INCOME'); } }} /></LedgerChips>}
     <LedgerFields fields="amount" value={fields} onChange={setFields} disabled={disabled} errors={errors} transactionType={type} />
     <LedgerChoice label="Danh mục" value={categoryCode} options={activeCategories.map(row => ({ value: row.code, label: row.label }))}
       icon={categoryCode === 'FOOD' ? 'food-small' : undefined} error={errors.categoryCode}
-      disabled={disabled || categories.loading || !!categories.error} onPick={setCategory} />
+      disabled={disabled || categories.loading || !!categories.error} onPick={value => {
+        setCategory(value); setErrors(current => ({ ...current, categoryCode: '' }));
+      }} />
     <LedgerFields fields="date" value={fields} onChange={setFields} disabled={disabled} errors={errors} />
     <LedgerChoice label="Ví" value={walletId} options={eligible.map(row => ({ value: row.id, label: row.name }))}
-      error={errors.walletId} icon="wallet" disabled={disabled || wallets.loading || !!wallets.error} onPick={setWallet} />
+      error={errors.walletId} icon="wallet" disabled={disabled || wallets.loading || !!wallets.error} onPick={value => {
+        setWallet(value); setErrors(current => ({ ...current, walletId: '' }));
+      }} />
     <LedgerFields fields="note" value={fields} onChange={setFields} disabled={disabled} errors={errors} />
     <Available wallet={wallet} />
+    {!initial && type === 'EXPENSE' && <BudgetPreview amount={fields.amount} date={fields.occurredOn} category={categoryCode} />}
     {(wallets.loading || categories.loading) && <ActivityIndicator accessibilityLabel="Đang tải ví và danh mục" />}
     {!!wallets.error && <><Notice error>{errorMessage(wallets.error)}</Notice><Button secondary title="Tải lại ví" onPress={() => { void wallets.reload(); }} /></>}
     {!!categories.error && <><Notice error>{errorMessage(categories.error)}</Notice><Button secondary title="Tải lại danh mục" onPress={() => { void categories.reload(); }} /></>}

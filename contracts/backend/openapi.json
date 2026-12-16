@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "DACN2 Personal Finance API",
-    "version": "1.1.0",
-    "description": "Contract v1.1.0. T01-T09 implemented locally; T10 supports configurable stub503 or Groq STT + structured LLM draft adapter. Live Groq/account/mobile verification remains pending. 31 operations; no schema/path/status/security changes. No staging URL or credentials."
+    "version": "1.2.0",
+    "description": "Mobile API for wallets, transactions, reporting, savings, voice drafts, monthly budgets and recurring expenses."
   },
   "servers": [
     {
@@ -2427,6 +2427,465 @@
           }
         }
       }
+    },
+    "/api/v1/budgets": {
+      "get": {
+        "operationId": "listBudgets",
+        "summary": "Read monthly expense budgets across all owned wallets",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Month"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyBudgetList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/budgets/{month}/{categoryCode}": {
+      "put": {
+        "operationId": "putBudget",
+        "summary": "Set or replace a monthly expense limit",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Month"
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CategoryCode"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetLimitInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteBudget",
+        "summary": "Remove a monthly expense limit",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Month"
+            }
+          },
+          {
+            "name": "categoryCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CategoryCode"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-expenses": {
+      "get": {
+        "operationId": "listRecurringExpenses",
+        "summary": "List active monthly rules, pending due dates and the next three dates per rule",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRecurringExpense",
+        "summary": "Create a monthly expense rule",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringExpenseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringExpenseReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-expenses/{id}": {
+      "put": {
+        "operationId": "updateRecurringExpense",
+        "summary": "Update the defaults of a monthly rule",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringExpenseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "stopRecurringExpense",
+        "summary": "Stop a monthly rule",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-expenses/{id}/occurrences/{dueOn}/confirm": {
+      "post": {
+        "operationId": "confirmRecurringExpense",
+        "summary": "Record one expense for a due occurrence",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "name": "dueOn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LocalDate"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransactionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringConfirmation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-expenses/{id}/occurrences/{dueOn}/skip": {
+      "post": {
+        "operationId": "skipRecurringExpense",
+        "summary": "Mark a due occurrence as skipped",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ResourceId"
+          },
+          {
+            "name": "dueOn",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/LocalDate"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2439,6 +2898,216 @@
       }
     },
     "schemas": {
+      "BudgetLimitInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          }
+        }
+      },
+      "MonthlyBudget": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "categoryCode",
+          "categoryLabel",
+          "limit",
+          "spent",
+          "remaining"
+        ],
+        "properties": {
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "categoryLabel": {
+            "type": "string"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "spent": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "remaining": {
+            "type": "string",
+            "pattern": "^(0|-?[1-9][0-9]*)$"
+          }
+        }
+      },
+      "MonthlyBudgetList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "month",
+          "items"
+        ],
+        "properties": {
+          "month": {
+            "$ref": "#/components/schemas/Month"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MonthlyBudget"
+            }
+          }
+        }
+      },
+      "RecurringExpenseInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "walletId",
+          "categoryCode",
+          "amount",
+          "firstDueOn"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveInputMoney"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "firstDueOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          }
+        }
+      },
+      "RecurringExpense": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "walletId",
+          "categoryCode",
+          "amount",
+          "note",
+          "firstDueOn"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "categoryCode": {
+            "$ref": "#/components/schemas/CategoryCode"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/PositiveMoney"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "firstDueOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          }
+        }
+      },
+      "RecurringOccurrence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ruleId",
+          "dueOn",
+          "due"
+        ],
+        "properties": {
+          "ruleId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "dueOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          },
+          "due": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RecurringSchedule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "occurrences"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringExpense"
+            }
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringOccurrence"
+            }
+          }
+        }
+      },
+      "RecurringExpenseReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Id"
+          }
+        }
+      },
+      "RecurringConfirmation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transactionId",
+          "walletId",
+          "occurredOn"
+        ],
+        "properties": {
+          "transactionId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "walletId": {
+            "$ref": "#/components/schemas/Id"
+          },
+          "occurredOn": {
+            "$ref": "#/components/schemas/LocalDate"
+          }
+        }
+      },
       "Id": {
         "type": "string",
         "pattern": "^[1-9][0-9]{0,18}$",

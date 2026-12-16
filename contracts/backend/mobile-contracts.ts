@@ -4,6 +4,15 @@
  * Business endpoints are planned, not running; contract freeze does not implement them.
  */
 import type { components } from "./openapi.generated";
+export type BudgetLimitInput = components["schemas"]["BudgetLimitInput"];
+export type MonthlyBudget = components["schemas"]["MonthlyBudget"];
+export type MonthlyBudgetList = components["schemas"]["MonthlyBudgetList"];
+export type RecurringExpenseInput = components["schemas"]["RecurringExpenseInput"];
+export type RecurringExpense = components["schemas"]["RecurringExpense"];
+export type RecurringOccurrence = components["schemas"]["RecurringOccurrence"];
+export type RecurringSchedule = components["schemas"]["RecurringSchedule"];
+export type RecurringExpenseReceipt = components["schemas"]["RecurringExpenseReceipt"];
+export type RecurringConfirmation = components["schemas"]["RecurringConfirmation"];
 export type { components, paths, operations } from "./openapi.generated";
 
 export type Id = components["schemas"]["Id"];

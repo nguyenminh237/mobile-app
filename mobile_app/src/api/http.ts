@@ -2,9 +2,11 @@ import type { ApiError } from './contracts';
 import { ClientError, stale } from './errors';
 
 export type Operation = 'register' | 'login' | 'refresh' | 'logout' | 'getMe' | 'createWallet' | 'listWallets' | 'getWallet' | 'listCategories' | 'getOverview' | 'createTransaction' | 'listTransactions' | 'getTransaction' | 'updateTransaction' | 'deleteTransaction' | 'createTransfer' | 'listTransfers' | 'listActivities'
-  | 'listGoals' | 'getGoal' | 'createGoal' | 'updateGoal' | 'createGoalEntry' | 'listGoalEntries' | 'archiveGoal' | 'restoreGoal' | 'getMonthlyReport' | 'parseVoice' | 'closeWallet';
+  | 'listGoals' | 'getGoal' | 'createGoal' | 'updateGoal' | 'createGoalEntry' | 'listGoalEntries' | 'archiveGoal' | 'restoreGoal' | 'getMonthlyReport' | 'parseVoice' | 'closeWallet'
+  | 'listBudgets' | 'putBudget' | 'deleteBudget' | 'listRecurringExpenses' | 'createRecurringExpense' | 'updateRecurringExpense'
+  | 'stopRecurringExpense' | 'confirmRecurringExpense' | 'skipRecurringExpense';
 type Multipart = Readonly<{ body: () => FormData; current: () => boolean; signal: AbortSignal; timeout: number }>;
-export type Request = Readonly<{ operation: Operation; method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; path: string;
+export type Request = Readonly<{ operation: Operation; method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string;
   body?: string; multipart?: Multipart; headers?: Readonly<Record<string, string>>; expectedStatus?: number }>;
 export function assertRequestCurrent(request: Request) {
   if (request.multipart && (request.multipart.signal.aborted || !request.multipart.current())) throw stale();

@@ -17,6 +17,8 @@ import { vietnamToday } from '../transactions/ledger-validation';
 import { getOverview } from '../activities/overview-api';
 import { overviewView } from '../reports/overview-view';
 import { MonthSelector, MonthTotals } from '../reports/ReportUI';
+import { BudgetOverview } from '../budgets/BudgetUI';
+import { useRecurring } from '../recurring/useRecurring';
 
 const progressFormat = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: 'numeric', month: 'long', year: 'numeric' });
@@ -28,6 +30,8 @@ export default function Overview() {
   const pending = useLedgerPending(), savingsPending = useSavingsPending(), refresh = useLedgerRefresh();
   const read = useScopedRead('overview', [month], () => getOverview(session, month));
   const goals = useScopedRead('goals', [false], () => goalsApi(session).listGoals());
+  const recurring = useRecurring();
+  const dueCount = recurring.data?.occurrences.filter(item => item.due).length ?? 0;
   const view = read.data && overviewView(read.data);
   const goal = goals.data?.items[0];
   return <SafeAreaView style={viewport.surface}>
@@ -81,6 +85,9 @@ export default function Overview() {
         <FinanceButton compact wide icon="plus" title="Thêm giao dịch" onPress={() => router.push('/transactions/new')} />
         <FinanceButton compact wide variant="tint" icon="voice-mic" title="Nhập giọng nói" onPress={() => router.push('/voice')} />
       </View>
+      <BudgetOverview month={month} />
+      <FinanceButton compact variant="outline" title={dueCount ? `Khoản chi định kỳ · ${dueCount} đến hạn` : 'Khoản chi định kỳ'}
+        onPress={() => router.push('/recurring')} />
       {goal && <Pressable accessibilityRole="button" accessibilityLabel={'Xem ' + goal.name}
         onPress={() => router.push({ pathname: '/goals/[id]', params: { id: goal.id } })}
         style={[finance.card, finance.row, { padding: 12, boxShadow: '0 2px 4px #141b3814' }]}>

@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from '../components/AppProvider';
+import { ReminderRouting } from '../recurring/ReminderRouting';
 function Routes() {
   const { state, session } = useApp();
   const authenticated = state.phase === 'ready';
@@ -25,7 +26,9 @@ function Routes() {
       <Stack.Screen name="overview" />
       <Stack.Screen name="voice/index" />
       <Stack.Screen name="reports/index" />
+      <Stack.Screen name="budgets" />
+      <Stack.Screen name="recurring" />
     </Stack.Protected>
-  </Stack></>;
+  </Stack><ReminderRouting /></>;
 }
 export default function Layout() { return <SafeAreaProvider><AppProvider><Routes /></AppProvider></SafeAreaProvider>; }

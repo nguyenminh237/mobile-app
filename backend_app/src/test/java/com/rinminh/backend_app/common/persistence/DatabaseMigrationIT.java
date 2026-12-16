@@ -77,9 +77,9 @@ class DatabaseMigrationIT {
 
     @Test
     void emptyDatabaseMigratesAndSecondRunDoesNotChangeHistoryOrSeed() {
-        assertThat(flyway.info().applied()).hasSize(5);
+        assertThat(flyway.info().applied()).hasSize(7);
         assertThat(flyway.info().pending()).isEmpty();
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("5");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("7");
         var history = jdbc.queryForList("SELECT version, checksum, success FROM flyway_schema_history ORDER BY installed_rank");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         flyway.validate();
@@ -90,7 +90,8 @@ class DatabaseMigrationIT {
         assertThat(jdbc.queryForList("SELECT code FROM categories WHERE type='EXPENSE' ORDER BY code", String.class))
                 .containsExactly("BILLS", "EDUCATION", "FOOD", "HEALTH", "OTHER_EXPENSE", "SHOPPING", "TRANSPORT");
         assertThat(jdbc.queryForObject("SELECT label FROM categories WHERE code='FOOD'", String.class)).isEqualTo("Ăn uống");
-        for (String table : List.of("users", "wallets", "transactions", "savings_goals", "transfers", "goal_entries", "auth_sessions", "refresh_tokens", "idempotency_requests", "admin_audit_logs")) {
+        for (String table : List.of("users", "wallets", "transactions", "savings_goals", "transfers", "goal_entries", "auth_sessions", "refresh_tokens", "idempotency_requests", "admin_audit_logs",
+                "monthly_budgets", "recurring_expenses", "recurring_expense_occurrences")) {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table + " has no demo seed").isZero();
         }
     }
@@ -99,7 +100,8 @@ class DatabaseMigrationIT {
     void schemaHasExpectedTypesIndexesAndRestrictedForeignKeys() {
         assertThat(emf.getMetamodel().getEntities()).hasSize(11); // Context startup already ran Hibernate validate.
         assertThat(jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name <> 'flyway_schema_history'", String.class))
-                .containsExactlyInAnyOrder("users", "auth_sessions", "refresh_tokens", "wallets", "categories", "transactions", "savings_goals", "goal_entries", "transfers", "idempotency_requests", "admin_audit_logs");
+                .containsExactlyInAnyOrder("users", "auth_sessions", "refresh_tokens", "wallets", "categories", "transactions", "savings_goals", "goal_entries", "transfers", "idempotency_requests", "admin_audit_logs",
+                        "monthly_budgets", "recurring_expenses", "recurring_expense_occurrences");
         for (String table : List.of("wallets", "transactions", "savings_goals", "goal_entries", "transfers")) {
             String column = table.equals("wallets") ? "opening_balance" : table.equals("savings_goals") ? "target_amount" : "amount";
             var metadata = jdbc.queryForMap("SELECT data_type, numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=?", table, column);
@@ -111,17 +113,19 @@ class DatabaseMigrationIT {
         assertThat(jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND data_type='enum'", String.class)).isEmpty();
         assertThat(jdbc.queryForList("SELECT column_name FROM information_schema.columns WHERE table_schema=DATABASE() AND column_name IN ('balance','allocated','available','current_amount')", String.class)).isEmpty();
         var rules = jdbc.queryForList("SELECT delete_rule, update_rule FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()");
-        assertThat(rules).hasSize(13);
+        assertThat(rules).hasSize(20);
         assertThat(jdbc.queryForList("SELECT constraint_name FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE()", String.class))
                 .containsExactlyInAnyOrder("fk_auth_sessions_user", "fk_refresh_tokens_session", "fk_wallets_user",
                         "fk_admin_audit_actor", "fk_admin_audit_target", "fk_transactions_wallet", "fk_transactions_category", "fk_savings_goals_user", "fk_savings_goals_wallet",
-                        "fk_goal_entries_goal", "fk_transfers_source_wallet", "fk_transfers_destination_wallet", "fk_idempotency_requests_user");
+                        "fk_goal_entries_goal", "fk_transfers_source_wallet", "fk_transfers_destination_wallet", "fk_idempotency_requests_user",
+                        "fk_monthly_budgets_user", "fk_monthly_budgets_category", "fk_recurring_expenses_user", "fk_recurring_expenses_wallet",
+                        "fk_recurring_expenses_category", "fk_recurring_occurrences_expense", "fk_recurring_occurrences_transaction");
         for (var rule : rules) {
             assertThat(rule.get("DELETE_RULE")).isEqualTo("RESTRICT");
             assertThat(rule.get("UPDATE_RULE")).isEqualTo("RESTRICT");
         }
-        var monetaryColumns = jdbc.queryForList("SELECT numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema=DATABASE() AND column_name IN ('amount','opening_balance','target_amount')");
-        assertThat(monetaryColumns).hasSize(5);
+        var monetaryColumns = jdbc.queryForList("SELECT numeric_precision, numeric_scale FROM information_schema.columns WHERE table_schema=DATABASE() AND column_name IN ('amount','opening_balance','target_amount','limit_amount')");
+        assertThat(monetaryColumns).hasSize(7);
         for (var column : monetaryColumns) {
             assertThat(((Number) column.get("NUMERIC_PRECISION")).intValue()).isEqualTo(19);
             assertThat(((Number) column.get("NUMERIC_SCALE")).intValue()).isZero();
@@ -129,7 +133,7 @@ class DatabaseMigrationIT {
         assertThat(jdbc.queryForObject("SELECT data_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='idempotency_requests' AND column_name='response_body'", String.class)).isEqualTo("json");
         assertThat(jdbc.queryForObject("SELECT data_type FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='transactions' AND column_name='occurred_on'", String.class)).isEqualTo("date");
         assertThat(jdbc.queryForObject("SELECT datetime_precision FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='transactions' AND column_name='created_at'", Integer.class)).isEqualTo(6);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name<>'flyway_schema_history' AND engine='InnoDB'", Integer.class)).isEqualTo(11);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name<>'flyway_schema_history' AND engine='InnoDB'", Integer.class)).isEqualTo(14);
         Map<String, String> expectedIndexes = Map.ofEntries(
                 Map.entry("idx_transactions_wallet_deleted_date", "wallet_id,deleted_at,occurred_on,id"),
                 Map.entry("idx_transactions_wallet_category_date", "wallet_id,category_code,occurred_on"),

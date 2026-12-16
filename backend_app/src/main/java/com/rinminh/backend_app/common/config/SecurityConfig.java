@@ -55,6 +55,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/goals/{id}/restore").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/overview", "/api/v1/reports/monthly").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/voice/parse").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/budgets", "/api/v1/recurring-expenses").authenticated()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/budgets/{month}/{categoryCode}", "/api/v1/recurring-expenses/{id}").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/budgets/{month}/{categoryCode}", "/api/v1/recurring-expenses/{id}").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/recurring-expenses", "/api/v1/recurring-expenses/{id}/occurrences/{dueOn}/confirm",
+                                "/api/v1/recurring-expenses/{id}/occurrences/{dueOn}/skip").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/overview", "/api/v1/reports/monthly").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(errors).accessDeniedHandler(errors))

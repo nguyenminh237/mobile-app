@@ -21,13 +21,19 @@ import { transactionsApi, type TransactionQuery } from '../../transactions/api';
 
 const key = (row: TransactionResponse) => row.id;
 export default function Transactions() {
+  const params = useLocalSearchParams<{ month?: string; budgetCategory?: string; budgetLabel?: string }>();
+  return <TransactionsScreen key={JSON.stringify(params)} params={params} />;
+}
+
+function TransactionsScreen({ params }: { params: { month?: string; budgetCategory?: string; budgetLabel?: string } }) {
   const { session } = useApp(), router = useRouter();
-  const params = useLocalSearchParams<{ month?: string }>();
   const [month, setMonth] = useState(() => {
     try { return reportMonth(params.month ?? ''); } catch { return vietnamToday().slice(0, 7); }
   });
   const pending = useLedgerPending();
-  const [query, setQuery] = useState<TransactionQuery>({}), [category, setCategory] = useState('');
+  const budgetCategory = /^[A-Z][A-Z0-9_]{0,31}$/.test(params.budgetCategory ?? '') ? params.budgetCategory : undefined;
+  const [query, setQuery] = useState<TransactionQuery>(() => budgetCategory ? { type: 'EXPENSE', categoryCode: budgetCategory } : {});
+  const [category, setCategory] = useState(budgetCategory ?? '');
   const clearWalletFilter = useCallback(() => setQuery(current => ({ ...current, walletId: undefined })), []);
   const read = useCallback((page: number) => transactionsApi(session).listTransactions({
     ...query, ...(month ? monthRange(month) : undefined), page, size: 20,
@@ -47,6 +53,7 @@ export default function Transactions() {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, layout.content]}>
         <MonthSelector month={month} onSelect={selectMonth} onClear={() => selectMonth('')}
           emptyLabel={query.from || query.to ? 'Khoảng ngày tùy chọn' : 'Tất cả thời gian'} />
+        {budgetCategory && query.categoryCode === budgetCategory && <Text style={ui.day}>{params.budgetLabel || budgetCategory}</Text>}
         <LedgerFilters value={query} onWalletUnavailable={clearWalletFilter}
           onReset={() => { setCategory(''); setQuery({}); }} onApply={value => {
           if (value.from || value.to) setMonth('');

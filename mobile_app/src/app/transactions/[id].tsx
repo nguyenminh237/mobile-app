@@ -123,6 +123,7 @@ function TransactionDetailScreen({ id }: { id: string }) {
               {deleting && !review && <><Notice>Xác nhận xóa giao dịch này?</Notice><Button danger title="Xác nhận xóa" busy={busy}
                 disabled={!allow || !!reconcile || missing} onPress={() => { void save(current); }} /></>}
               {!draft && !deleting && !review && <View style={layout.actions}>
+                <Button title="Ghi lại" onPress={() => router.push({ pathname: '/transactions/new', params: { fromId: current.id } })} />
                 <Button title="Sửa giao dịch" icon={<LedgerIcon name="edit" />} disabled={!allow || missing} onPress={() => setDraft(current)} />
                 <Button danger title="Xóa giao dịch" icon={<LedgerIcon name="delete" />} disabled={!allow || missing} onPress={() => setDeleting(true)} />
               </View>}

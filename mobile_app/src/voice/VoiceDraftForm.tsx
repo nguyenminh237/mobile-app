@@ -7,6 +7,7 @@ import { Available, LedgerDateField } from '../components/LedgerFields';
 import { FormField } from '../components/FormField';
 import { colors } from '../components/ui';
 import { changeVoiceType, editVoiceDraft, validateVoiceEdit, type VoiceCommand } from './draft-form';
+import { BudgetPreview } from '../budgets/BudgetUI';
 
 const types = [
   { value: 'EXPENSE', label: 'Chi' }, { value: 'INCOME', label: 'Thu' }, { value: 'TRANSFER', label: 'Chuyển ví' },
@@ -83,6 +84,7 @@ export function VoiceDraftForm({ draft, wallets, categories, blocked, busy, onCo
       </> : <LedgerChoice label="Ví" value={edit.walletId} options={options} leading={<LedgerIcon name="wallet" />}
         error={errors.walletId} disabled={busy} onPick={walletId => setEdit({ ...edit, walletId })} />}
       {edit.type !== 'INCOME' && <Available wallet={ready.from} />}
+      {edit.type === 'EXPENSE' && <BudgetPreview amount={edit.amount} date={edit.occurredOn} category={edit.categoryCode} />}
       <FormField label="Ghi chú" labelPlacement="inline" leading={<LedgerIcon name="note" />} multiline value={edit.note}
         editable={!busy} error={errors.note} onChangeText={note => setEdit({ ...edit, note })} inputStyle={{ fontSize: 18 }} />
       {draft.status === 'READY' && <FinanceNote>Kiểm tra thông tin trước khi lưu.</FinanceNote>}

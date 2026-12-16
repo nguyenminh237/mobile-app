@@ -59,7 +59,7 @@ class ReportFlowIT {
         reset(reportTarget);
         http.getRestTemplate().setRequestFactory(new org.springframework.http.client.JdkClientHttpRequestFactory());
         // Disposable MySQL only: no .env/Compose/DBdev connection.
-        for (String table : List.of("goal_entries", "savings_goals", "transactions", "transfers", "idempotency_requests", "refresh_tokens", "auth_sessions", "wallets", "users")) {
+        for (String table : List.of("recurring_expense_occurrences", "recurring_expenses", "monthly_budgets", "goal_entries", "savings_goals", "transactions", "transfers", "idempotency_requests", "refresh_tokens", "auth_sessions", "wallets", "users")) {
             jdbc.update("DELETE FROM " + table);
         }
         jdbc.update("UPDATE categories SET active=true");
@@ -250,6 +250,51 @@ class ReportFlowIT {
     }
 
     private JsonNode ok(String path) { var r=get(path); assertThat(r.getStatusCode().value()).isEqualTo(200); return r.getBody(); }
+
+    @Test void budgetsTrackActualExpensesWhenTransactionsMoveMonthsOrAreDeleted() {
+        var a = wallet("200", false);
+        var b = wallet("200", false);
+        var expense = tx(a, "EXPENSE", "30", "FOOD", "2026-11-01");
+        tx(b, "EXPENSE", "20", "FOOD", "2026-11-02");
+        tx(b, "INCOME", "80", "SALARY", "2026-11-02");
+        String base = "/api/v1/budgets";
+        for (String month : List.of("2026-10", "2026-11")) {
+            assertThat(request("PUT", base + "/" + month + "/FOOD", Map.of("limit", "40"), token, null).getStatusCode().value()).isEqualTo(204);
+        }
+        assertThat(ok(base + "?month=2026-11").at("/items/0/remaining").asText()).isEqualTo("-10");
+        var other = account("budget-other@example.test");
+        assertThat(request("GET", base + "?month=2026-11", null, other, null).getBody().get("items").isEmpty()).isTrue();
+        String path = "/api/v1/transactions/" + expense.get("id").asText();
+        var edit = Map.of("walletId", a.get("id").asText(), "type", "EXPENSE", "amount", "35", "categoryCode", "FOOD", "occurredOn", "2026-10-31", "note", "Updated", "version", 0);
+        var changed = request("PATCH", path, edit, token, null);
+        assertThat(changed.getStatusCode().value()).isEqualTo(200);
+        assertThat(ok(base + "?month=2026-11").at("/items/0/spent").asText()).isEqualTo("20");
+        assertThat(ok(base + "?month=2026-10").at("/items/0/remaining").asText()).isEqualTo("5");
+        assertThat(request("DELETE", path + "?version=" + changed.getBody().get("version").asText(), null, token, null).getStatusCode().value()).isEqualTo(204);
+        assertThat(ok(base + "?month=2026-10").at("/items/0/spent").asText()).isEqualTo("0");
+    }
+
+    @Test void concurrentRecurringConfirmationsPostOneExpenseAndCanBeRetried() throws Exception {
+        var wallet = wallet("200", false);
+        var walletId = wallet.get("id").asText();
+        var due = LocalDate.now(clock.withZone(ZoneId.of("Asia/Ho_Chi_Minh"))).toString();
+        var input = Map.of("name", "Internet", "walletId", walletId, "amount", "40", "categoryCode", "BILLS", "firstDueOn", due);
+        String base = "/api/v1/recurring-expenses", requestKey = key();
+        var created = request("POST", base, input, token, requestKey);
+        assertThat(created.getStatusCode().value()).isEqualTo(201);
+        assertThat(request("POST", base, input, token, requestKey).getBody()).isEqualTo(created.getBody());
+        var confirm = base + "/" + created.getBody().get("id").asText() + "/occurrences/" + due;
+        var expense = Map.of("walletId", walletId, "amount", "45", "categoryCode", "BILLS", "type", "EXPENSE", "source", "MANUAL", "occurredOn", due);
+        var other = account("recurring-other@example.test");
+        error(request("POST", confirm + "/confirm", expense, other, null), 404, "RESOURCE_NOT_FOUND");
+        var result = parallel(() -> request("POST", confirm + "/confirm", expense, token, null),
+                () -> request("POST", confirm + "/confirm", expense, token, null));
+        assertThat(result).allSatisfy(response -> assertThat(response.getStatusCode().value()).isEqualTo(200));
+        assertThat(result.get(0).getBody()).isEqualTo(result.get(1).getBody());
+        assertThat(count("transactions")).isEqualTo(1);
+        assertThat(ok(base).get("occurrences").findValuesAsText("dueOn")).doesNotContain(due);
+        error(request("POST", confirm + "/skip", null, token, null), 409, "CONCURRENT_MODIFICATION");
+    }
 
     @Test void editingWalletMonthCategoryAndSoftDeletingUpdatesReportsWithoutCachedTotals() {
         var a=wallet("1000",false); var b=wallet("1000",false); var expense=tx(a,"EXPENSE","10","FOOD","2026-11-02");

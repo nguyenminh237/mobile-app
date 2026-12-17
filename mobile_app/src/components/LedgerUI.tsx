@@ -43,24 +43,32 @@ export function LedgerHeader({ title, add }: { title: string; add?: () => void }
     {add && <Pressable accessibilityRole="button" accessibilityLabel="Thêm" style={ui.add} onPress={add}><LedgerIcon name="plus" /></Pressable>}
   </View>;
 }
-export function LedgerChoice({ label, value, options, onPick, disabled, error, icon, leading }: {
-  label: string; value: string; options: readonly { value: string; label: string }[];
+type LedgerOption = { value: string; label: string; disabled?: boolean };
+
+export function LedgerChoice({ label, value, options, onPick, disabled, error, icon, leading, renderOptionAction }: {
+  label: string; value: string; options: readonly LedgerOption[];
   onPick: (value: string) => void; disabled?: boolean; error?: string; icon?: LedgerGlyph; leading?: ReactNode;
+  renderOptionAction?: (option: LedgerOption) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const selected = options.find(option => option.value === value)?.label ?? value;
   return <View style={{ gap: 4 }}>
     {!leading && <Text style={{ color: colors.ink }}>{label}</Text>}
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open, disabled }}
+    <Pressable accessibilityRole="button" accessibilityLabel={selected ? `${label}, ${selected}` : label} accessibilityState={{ expanded: open && !disabled, disabled }}
       disabled={disabled} style={ui.selector} onPress={() => setOpen(value => !value)}>
       {leading && <>{leading}<Text style={ui.inlineLabel}>{label}</Text></>}
       {icon && <LedgerIcon name={icon} />}
-      <Text style={[styles.text, { flex: 1 }]}>{options.find(option => option.value === value)?.label ?? (value || 'Chọn ' + label.toLowerCase())}</Text>
+      <Text style={[styles.text, { flex: 1 }]}>{selected || 'Chọn ' + label.toLowerCase()}</Text>
       <LedgerIcon name={open ? "chevron-down" : "chevron"} />
     </Pressable>
-    {open && !disabled && options.map(option => <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: option.value === value }}
-      style={[ui.selector, option.value === value && { backgroundColor: colors.tint }]} onPress={() => { onPick(option.value); setOpen(false); }}>
-      <Text style={styles.text}>{option.label}</Text>
-    </Pressable>)}
+    {open && !disabled && options.map(option => <View key={option.value} style={renderOptionAction && ui.optionRow}>
+      <Pressable accessibilityRole="radio" accessibilityState={{ checked: option.value === value, disabled: option.disabled }} disabled={option.disabled}
+        style={[ui.selector, renderOptionAction && { flex: 1 }, option.value === value && { backgroundColor: colors.tint }]}
+        onPress={() => { onPick(option.value); setOpen(false); }}>
+        <Text style={[styles.text, renderOptionAction && { flexShrink: 1 }, option.disabled && { color: colors.muted }]}>{option.label}</Text>
+      </Pressable>
+      {renderOptionAction?.(option)}
+    </View>)}
     <Notice error>{error}</Notice>
   </View>;
 }
@@ -94,6 +102,7 @@ export const ui = StyleSheet.create({
   title: { flex: 1, fontSize: 24, lineHeight: 30, fontWeight: '700', color: colors.ink },
   add: { minWidth: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary },
   selector: { minHeight: 49, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', gap: 10, alignItems: 'center' },
+  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   inlineLabel: { color: colors.ink, fontSize: 16, minWidth: 80 },
   chip: { paddingHorizontal: 16, minHeight: 42, borderRadius: 22, backgroundColor: '#f0f7f7', flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: 74, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 10, borderBottomWidth: 1, borderColor: '#e8ebef' },

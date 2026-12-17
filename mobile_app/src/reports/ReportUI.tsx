@@ -2,37 +2,31 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import type { MonthSummary, MonthlyReport } from '../api/contracts';
-import { FormField } from '../components/FormField';
+import { CalendarArrow, CalendarMonths, monthLabel } from '../components/CalendarPicker';
+import { shiftMonth } from '../components/calendar';
 import { FinanceButton, FinanceIcon, finance, formatDong, negative, positive } from '../components/FinanceUI';
 import { colors } from '../components/ui';
-import { reportMonth } from './monthly-view';
+import { vietnamToday } from '../transactions/ledger-validation';
 
 export function MonthSelector({ month, onSelect, compact, onClear, emptyLabel = 'Tất cả thời gian' }: {
   month: string; onSelect: (month: string) => void; compact?: boolean; onClear?: () => void; emptyLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(month), [error, setError] = useState<string>();
-  function select() {
-    try {
-      const selected = reportMonth(draft.trim());
-      onSelect(selected);
-      setOpen(false);
-    } catch { setError('Nhập tháng hợp lệ theo YYYY-MM.'); }
-  }
+  const previous = month ? shiftMonth(month, -1) : undefined, next = month ? shiftMonth(month, 1) : undefined;
+  function select(value: string) { onSelect(value); setOpen(false); }
   return <View style={{ gap: 8 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Chọn tháng" accessibilityState={{ expanded: open }}
-      onPress={() => { setOpen(!open); setDraft(month); setError(undefined); }}
-      style={[finance.row, !compact && finance.card, { minHeight: compact ? 40 : 47, paddingHorizontal: compact ? 0 : 16, gap: 16 }]}>
-      <FinanceIcon name={compact ? 'overview-calendar' : 'calendar'} />
-      <Text style={[finance.text, { flex: 1 }, compact && { fontWeight: '700' }]}>
-        {month ? `Tháng ${Number(month.slice(5))}, ${month.slice(0, 4)}` : emptyLabel}
-      </Text>
-      <FinanceIcon name={compact ? 'overview-down' : 'chevron-down'} />
-    </Pressable>
+    <View style={[finance.row, !compact && finance.card, { gap: 2 }]}>
+      {month && <CalendarArrow direction="previous" label="Tháng trước" onPress={previous ? () => select(previous) : undefined} />}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Chọn tháng, ${month ? monthLabel(month) : emptyLabel}`} accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)} style={[finance.row, { flex: 1, minHeight: 46, paddingHorizontal: month ? 2 : 12, gap: 8 }]}>
+        <FinanceIcon name={compact ? 'overview-calendar' : 'calendar'} />
+        <Text style={[finance.text, { flex: 1 }, compact && { fontWeight: '700' }]}>{month ? monthLabel(month) : emptyLabel}</Text>
+        <FinanceIcon name={compact ? 'overview-down' : 'chevron-down'} />
+      </Pressable>
+      {month && <CalendarArrow direction="next" label="Tháng sau" onPress={next ? () => select(next) : undefined} />}
+    </View>
     {open && <>
-      <FormField label="Tháng (YYYY-MM)" value={draft} onChangeText={value => { setDraft(value); setError(undefined); }}
-        error={error} onSubmitEditing={select} autoFocus />
-      <FinanceButton compact title="Xem tháng này" onPress={select} />
+      <CalendarMonths key={month} value={month || vietnamToday().slice(0, 7)} onSelect={select} />
       {onClear && <FinanceButton compact variant="outline" title="Tất cả thời gian" onPress={() => { onClear(); setOpen(false); }} />}
     </>}
   </View>;
@@ -70,7 +64,9 @@ export function MonthTotals({ summary, dashboard }: { summary: MonthSummary; das
 
 const palette = ['#ff6979', '#ff9d42', '#ffdf50', '#219d8c', '#5a81d3', '#8b68bd', '#548849'];
 const percentage = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
-export function ExpenseBreakdown({ categories, total }: { categories: MonthlyReport['expenseByCategory']; total: string }) {
+export function ExpenseBreakdown({ categories, total, onCategoryPress }: {
+  categories: MonthlyReport['expenseByCategory']; total: string; onCategoryPress: (category: MonthlyReport['expenseByCategory'][number]) => void;
+}) {
   const radius = 94, circumference = 2 * Math.PI * radius;
   const percentTotal = categories.reduce((sum, category) => sum + category.percentage, 0);
   const amount = BigInt(total);
@@ -95,13 +91,16 @@ export function ExpenseBreakdown({ categories, total }: { categories: MonthlyRep
       <Text style={[finance.heading, { fontSize: 28, textAlign: 'center', maxWidth: 132 }]}>{chartTotal}</Text>
     </View>
     <View>
-      {categories.map((category, index) => <View key={category.categoryCode} style={[finance.row, { gap: 12, flexWrap: 'wrap',
+      {categories.map((category, index) => <Pressable key={category.categoryCode} accessibilityRole="button"
+        accessibilityLabel={`Xem giao dịch ${category.label}, ${formatDong(category.amount)}`} onPress={() => onCategoryPress(category)}
+        style={[finance.row, { gap: 8, flexWrap: 'wrap',
         borderTopWidth: index ? 1 : 0, borderColor: '#e4e9eb', minHeight: 44, paddingVertical: 6 }]}>
         <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: palette[index % palette.length] }} />
         <Text style={[finance.text, { flex: 1, minWidth: 72 }]}>{category.label}</Text>
         <Text style={finance.text}>{formatDong(category.amount)}</Text>
         <Text style={[finance.body, { minWidth: 52, textAlign: 'right' }]}>{percentage.format(category.percentage)}%</Text>
-      </View>)}
+        <FinanceIcon name="section-next" />
+      </Pressable>)}
     </View>
   </View>;
 }

@@ -1,9 +1,10 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRef, useState } from 'react';
-import { ScrollView, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { ScrollView, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useApp } from '../../../components/AppProvider';
-import { FinanceActionBar, FinanceButton, FinanceHeader, FinanceIcon, FinanceIllustration, FinanceMoneyField, FinanceNote, finance, formatDong, goalIllustration } from '../../../components/FinanceUI';
+import { FinanceActionBar, FinanceButton, FinanceHeader, FinanceIcon, FinanceIllustration, FinanceNote, finance, formatDong, goalIllustration } from '../../../components/FinanceUI';
+import { FinanceMoneyField, useMoneyInputError } from '../../../components/FinanceMoneyField';
 import { FormField } from '../../../components/FormField';
 import { Notice, viewport, colors } from '../../../components/ui';
 import type { GoalEntryInput } from '../../../api/contracts';
@@ -21,6 +22,7 @@ export default function GoalEntry() {
   const router = useRouter(), navigation = useNavigation();
   const { goal, wallet } = useGoal(id), pending = useSavingsPending();
   const [amount, setAmount] = useState(''), [note, setNote] = useState('');
+  const amountInput = useMoneyInputError(amount);
   const [showNote, setShowNote] = useState(false);
   const [confirm, setConfirm] = useState<GoalEntryInput>(), [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({}), [error, setError] = useState<string>();
@@ -29,13 +31,14 @@ export default function GoalEntry() {
   const actions = snapshot && source && goalActions(snapshot, source);
   const eligible = type === 'ALLOCATE' ? actions?.allocate : actions?.release;
   const disabled = busy || !!pending.record || pending.loading || !!pending.error;
-  const entered = entryFields({ type, amount, note }).value;
+  const entered = amountInput.inputError ? undefined : entryFields({ type, amount, note }).value;
   const previewInput = confirm ?? entered;
   const preview = previewInput && snapshot && source && eligible ? entryPreview(snapshot, source, previewInput) : undefined;
   function done(goalId: string) {
     if (session.epoch === epoch && navigation.isFocused()) router.dismissTo({ pathname: '/goals/[id]', params: { id: goalId } });
   }
   function review() {
+    if (amountInput.inputError) return;
     setError(undefined);
     const { value, errors } = entryFields({ type, amount, note });
     setErrors(errors);
@@ -45,6 +48,7 @@ export default function GoalEntry() {
       void goal.reload(); void wallet.reload();
       return;
     }
+    Keyboard.dismiss();
     setConfirm(value);
   }
   async function submit() {
@@ -81,10 +85,13 @@ export default function GoalEntry() {
             </View><FinanceIcon name="entry-next" />
           </Pressable>}
         </ReadFeedback>
-        <FinanceMoneyField label={type === 'ALLOCATE' ? 'Số tiền phân bổ' : 'Số tiền rút'} value={amount} onChangeText={setAmount} error={errors.amount}
-          placeholder="0 đ" editable={!disabled && !confirm && !!eligible}
+        <FinanceMoneyField label={type === 'ALLOCATE' ? 'Số tiền phân bổ' : 'Số tiền rút'} value={amount} amountInput={amountInput}
+          onChangeText={value => {
+            setAmount(value);
+            setErrors(current => current.amount ? { ...current, amount: '' } : current);
+          }} error={errors.amount} editable={!disabled && !confirm && !!eligible}
           containerStyle={{ minHeight: 62, borderWidth: 1, borderRadius: 10 }}
-          inputStyle={{ fontSize: 32, fontWeight: '700', textAlign: 'center' }} />
+          inputStyle={{ fontSize: amount.length > 12 ? 23 : 32, fontWeight: '700', textAlign: 'center' }} />
         <ReadFeedback read={wallet} name="ví">
           {source && <View style={[finance.row, { minHeight: 26 }]}><FinanceIcon name="entry-wallet" />
             <Text style={finance.text}>Tiền khả dụng: {formatDong(source.available)}</Text></View>}
@@ -117,7 +124,8 @@ export default function GoalEntry() {
           <FinanceButton title={(type === 'ALLOCATE' ? 'Phân bổ ' : 'Rút ') + formatDong(confirm.amount)}
             busy={busy} disabled={disabled || !eligible || !preview} onPress={() => { void submit(); }} />
           <FinanceButton variant="outline" compact disabled={busy} title="Quay lại chỉnh sửa" onPress={() => setConfirm(undefined)} />
-        </> : <FinanceButton title={type === 'ALLOCATE' ? 'Xác nhận phân bổ' : 'Xác nhận rút'} disabled={disabled || !eligible} onPress={review} />}
+        </> : <FinanceButton title={type === 'ALLOCATE' ? 'Xác nhận phân bổ' : 'Xác nhận rút'}
+          disabled={disabled || !eligible || !!amountInput.inputError} onPress={review} />}
       </FinanceActionBar>
     </KeyboardAvoidingView>
   </SafeAreaView>;

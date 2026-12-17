@@ -9,6 +9,6 @@ import org.springframework.data.repository.query.Param;
 
 public interface CategoryRepository extends Repository<Category, String> {
     java.util.Optional<Category> findById(String code);
-    @Query("select c from Category c where c.active = true and (:type is null or c.type = :type) order by c.type, c.displayOrder, c.code")
-    List<Category> active(@Param("type") CategoryType type);
+    @Query("select c from Category c where (:includeInactive = true or c.active = true) and (:type is null or c.type = :type) order by c.type, c.displayOrder, c.code")
+    List<Category> list(@Param("type") CategoryType type, @Param("includeInactive") boolean includeInactive);
 }

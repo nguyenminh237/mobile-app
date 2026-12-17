@@ -33,7 +33,7 @@ public class TransactionQueryRepository {
     }
 
     public TransactionPageResponse list(Long owner, int page, int size, Long walletId, TransactionType type,
-            String categoryCode, LocalDate from, LocalDate to) {
+            String categoryCode, LocalDate from, LocalDate to, String keyword) {
         var params = new MapSqlParameterSource("owner", owner);
         StringBuilder where = new StringBuilder(FROM);
         if (walletId != null) { where.append(" AND t.wallet_id=:wallet"); params.addValue("wallet", walletId); }
@@ -41,6 +41,11 @@ public class TransactionQueryRepository {
         if (categoryCode != null) { where.append(" AND t.category_code=:category"); params.addValue("category", categoryCode); }
         if (from != null) { where.append(" AND t.occurred_on>=:from"); params.addValue("from", from); }
         if (to != null) { where.append(" AND t.occurred_on<=:to"); params.addValue("to", to); }
+        if (keyword != null) {
+            where.append(" AND t.note COLLATE utf8mb4_0900_ai_ci LIKE CONVERT(:notePattern USING utf8mb4) ESCAPE '!'");
+            String literal = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            params.addValue("notePattern", "%" + literal + "%");
+        }
         long total = jdbc.queryForObject("SELECT COUNT(*)" + where, params, Long.class);
         params.addValue("limit", size).addValue("offset", (long) page * size);
         var items = jdbc.query(SELECT + where + " ORDER BY t.occurred_on DESC, t.id DESC LIMIT :limit OFFSET :offset", params, ROW);

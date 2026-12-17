@@ -11,6 +11,7 @@ import { PendingCreationStore } from '../wallets/pending-creation-store';
 import { WalletCreation } from '../wallets/create-wallet';
 import { LedgerCreation } from '../transactions/ledger-creation';
 import { LedgerCreationStore } from '../transactions/ledger-creation-store';
+import { TransactionTemplateStore } from '../transactions/transaction-template-store';
 import { LedgerRefresh } from '../transactions/ledger-refresh';
 import { ScopedReads } from '../api/scoped-read';
 import { WalletReturn } from '../savings/goal-form';
@@ -30,6 +31,7 @@ function build() {
   const session = new Session(new HttpClient(fetchTransport(origin, undefined, expoFetch)), new SessionStore(secure, `dacn2.session.${environment}`));
   const pendingStore = new PendingCreationStore(secure, environment);
   const ledgerStore = new LedgerCreationStore(secure, environment);
+  const transactionTemplates = new TransactionTemplateStore(secure, environment, session);
   const scopedReads = new ScopedReads();
   const walletReturn = new WalletReturn();
   const savingsStore = new SavingsWriteStore(secure, origin);
@@ -48,7 +50,7 @@ function build() {
     voiceAnalysis.cancel();
     void recording.cancel();
   });
-  return { session, pendingStore, ledgerStore, ledgerRefresh, scopedReads, walletReturn, savingsStore, origin,
+  return { session, pendingStore, ledgerStore, transactionTemplates, ledgerRefresh, scopedReads, walletReturn, savingsStore, origin,
     voiceCache, recording, voiceAnalysis };
 }
 type Services = ReturnType<typeof build>;

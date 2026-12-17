@@ -41,6 +41,13 @@ public class TransactionWriteService {
         var replay = idempotency.replay(owner, key, hash, 201, TransactionResponse.class);
         if (replay.isPresent()) return replay.get();
         var reservation = idempotency.reserve(owner, key, hash);
+        var response = record(owner, parsed);
+        idempotency.complete(reservation, 201, response);
+        return response;
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TransactionResponse record(Long owner, CreateTransaction parsed) {
         var input = parsed.input();
         var locked = wallets.lockActiveOwned(owner, List.of(parsed.walletId()));
         validateDate(parsed.date());
@@ -49,9 +56,7 @@ public class TransactionWriteService {
         balances.checkChanges(owner, locked, Map.of(parsed.walletId(), signed(input.type(), amount)));
         var transaction = transactions.saveAndFlush(new FinancialTransaction(parsed.walletId(), input.categoryCode(),
                 input.type(), amount, parsed.date(), input.note(), input.source()));
-        var response = queries.detail(owner, transaction.getId());
-        idempotency.complete(reservation, 201, response);
-        return response;
+        return queries.detail(owner, transaction.getId());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

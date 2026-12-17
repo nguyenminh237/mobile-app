@@ -44,7 +44,7 @@ export default function TransactionDetail() {
   return <TransactionDetailScreen key={id} id={id} />;
 }
 function TransactionDetailScreen({ id }: { id: string }) {
-  const { session, ledgerRefresh } = useApp();
+  const { session, ledgerRefresh, transactionTemplates } = useApp();
   const router = useRouter(), pending = useLedgerPending(), refresh = useLedgerRefresh();
   const initial = useLedgerRead(useCallback(() => transactionsApi(session).getTransaction(id), [session, id]));
   const editor = useMemo(() => new TransactionEdit(session, ledgerRefresh), [session, ledgerRefresh]);
@@ -58,6 +58,8 @@ function TransactionDetailScreen({ id }: { id: string }) {
   const [review, setReview] = useState<{ current: TransactionResponse; balances: string[] }>();
   const [reconcile, setReconcile] = useState<{ snapshot: TransactionResponse; target: string; error: unknown }>();
   const [message, setMessage] = useState(''), [error, setError] = useState<unknown>();
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateFeedback, setTemplateFeedback] = useState<{ message: string; error?: boolean }>();
   const walletId = (latest === undefined ? current : latest)?.walletId;
   const wallet = useLedgerRead(useCallback(async () => walletId ? walletsApi(session).getWallet(walletId) : undefined, [session, walletId]));
   const refreshedWallet = refresh?.values['Ví #' + (walletId ?? '')] as WalletResponse | undefined;
@@ -90,47 +92,72 @@ function TransactionDetailScreen({ id }: { id: string }) {
       setError(error);
     } finally { lock.current = false; setBusy(false); }
   }
+  async function saveTemplate(record: TransactionResponse) {
+    if (lock.current) return;
+    lock.current = true;
+    setSavingTemplate(true);
+    setTemplateFeedback(undefined);
+    try {
+      await transactionTemplates.save(record);
+      setTemplateFeedback({ message: 'Đã lưu mẫu giao dịch.' });
+    } catch (error) {
+      setTemplateFeedback({ message: errorMessage(error), error: true });
+    } finally {
+      lock.current = false;
+      setSavingTemplate(false);
+    }
+  }
   function retryReview() {
     if (!reconcile || lock.current) return;
     lock.current = true; setBusy(true);
     void editor.reconcile(reconcile.snapshot, reconcile.target, reconcile.error).then(apply).catch(setError)
       .finally(() => { lock.current = false; setBusy(false); });
   }
+  function cancel() {
+    setDraft(undefined); setDeleting(false); setReview(undefined); setError(undefined);
+  }
+  const feedback = <>
+    <LedgerPendingAction pending={pending} onDone={() => { if (unavailable) goList(); else { const result = ledgerRefresh.snapshot().values[key] as TransactionResponse | null | undefined; if (result !== undefined) setLatest(result); } }} />
+    <Notice>{message}</Notice>
+    {!!error && <Notice error>{errorMessage(error)}</Notice>}
+    {reconcile && <Button title="Tải bản hiện tại để đối chiếu" busy={busy} onPress={retryReview} />}
+  </>;
+  const walletFeedback = <>
+    {!!wallet.error && <><Notice error>{errorMessage(wallet.error)}</Notice><Button secondary title="Tải lại ví" onPress={() => { void wallet.reload(); }} /></>}
+    {walletState?.closedAt && <Notice>Ví đã đóng.</Notice>}
+  </>;
+  const reviewFeedback = review && <><Notice>Bản ghi hoặc kết quả đã thay đổi. Kiểm tra bản hiện tại trước lần xác nhận tiếp theo.</Notice>
+    {review.balances.map(text => <Text key={text} style={styles.text}>{text}</Text>)}
+    <Button title="Dùng bản hiện tại" disabled={!allow} onPress={() => { if (draft) setDraft(review.current); setDeleting(false); setReview(undefined); setError(undefined); }} />
+  </>;
   return <SafeAreaView style={viewport.surface}>
     <KeyboardAvoidingView style={viewport.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[viewport.column, { paddingHorizontal: 14 }]}>
         <LedgerHeader title="Chi tiết giao dịch" />
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 24, gap: 14 }]}>
-        <LedgerPendingAction pending={pending} onDone={() => { if (unavailable) goList(); else { const result = ledgerRefresh.snapshot().values[key] as TransactionResponse | null | undefined; if (result !== undefined) setLatest(result); } }} />
-        <Notice>{message}</Notice>
-        {!!error && <Notice error>{errorMessage(error)}</Notice>}
-        {reconcile && <Button title="Tải bản hiện tại để đối chiếu" busy={busy} onPress={retryReview} />}
+      {!unavailable && current && draft ? <TransactionForm initial={draft} blocked={!allow || busy || !!review || !!reconcile || missing}
+        screen={{ before: <>{feedback}{walletFeedback}{reviewFeedback}</>, onCancel: busy ? undefined : cancel }}
+        submit={async ({ source: _source, ...form }) => { await save(draft, { ...form, note: form.note ?? null }); }} />
+        : <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, { paddingHorizontal: 14, paddingTop: 13, paddingBottom: 24, gap: 14 }]}>
+        {feedback}
         {unavailable ? <><Notice>Giao dịch không còn truy cập được.</Notice><Button title="Về lịch sử" onPress={goList} /></>
           : !current ? initial.loading ? <ActivityIndicator /> : <><Notice error>{errorMessage(initial.error)}</Notice>
             <Button title="Tải lại chi tiết" onPress={() => { void initial.reload(); }} /></>
             : <>
               <Detail record={review?.current ?? current} />
               {walletState && <Notice>{walletState.name} · {formatVnd(walletState.available)} khả dụng</Notice>}
-              {!!wallet.error && <><Notice error>{errorMessage(wallet.error)}</Notice><Button secondary title="Tải lại ví" onPress={() => { void wallet.reload(); }} /></>}
-              {walletState?.closedAt && <Notice>Ví đã đóng.</Notice>}
-              {review && <><Notice>Bản ghi hoặc kết quả đã thay đổi. Kiểm tra bản hiện tại trước lần xác nhận tiếp theo.</Notice>
-                {review.balances.map(text => <Text key={text} style={styles.text}>{text}</Text>)}
-                <Button title="Dùng bản hiện tại" disabled={!allow} onPress={() => { if (draft) setDraft(review.current); setDeleting(false); setReview(undefined); setError(undefined); }} />
-              </>}
-              {draft && <TransactionForm initial={draft} blocked={!allow || busy || !!review || !!reconcile || missing}
-                submit={async ({ source: _source, ...form }) => { await save(draft, { ...form, note: form.note ?? null }); }} />}
+              {walletFeedback}{reviewFeedback}
               {deleting && !review && <><Notice>Xác nhận xóa giao dịch này?</Notice><Button danger title="Xác nhận xóa" busy={busy}
                 disabled={!allow || !!reconcile || missing} onPress={() => { void save(current); }} /></>}
-              {!draft && !deleting && !review && <View style={layout.actions}>
-                <Button title="Sửa giao dịch" icon={<LedgerIcon name="edit" />} disabled={!allow || missing} onPress={() => setDraft(current)} />
-                <Button danger title="Xóa giao dịch" icon={<LedgerIcon name="delete" />} disabled={!allow || missing} onPress={() => setDeleting(true)} />
+              {!deleting && !review && <View style={layout.actions}>
+                <Button title="Lưu mẫu" secondary busy={savingTemplate} disabled={busy || !!reconcile} onPress={() => { void saveTemplate(current); }} />
+                <Notice error={templateFeedback?.error}>{templateFeedback?.message}</Notice>
+                <Button title="Sửa giao dịch" icon={<LedgerIcon name="edit" />} disabled={!allow || missing || savingTemplate} onPress={() => setDraft(current)} />
+                <Button danger title="Xóa giao dịch" icon={<LedgerIcon name="delete" />} disabled={!allow || missing || savingTemplate} onPress={() => setDeleting(true)} />
               </View>}
-              {(draft || deleting || review) && <Button secondary title="Hủy" disabled={busy} onPress={() => {
-                setDraft(undefined); setDeleting(false); setReview(undefined); setError(undefined);
-              }} />}
+              {(deleting || review) && <Button secondary title="Hủy" disabled={busy} onPress={cancel} />}
             </>}
-      </ScrollView>
+      </ScrollView>}
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }

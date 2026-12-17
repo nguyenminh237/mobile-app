@@ -210,6 +210,10 @@ class TransactionFlowIT {
         error(create(input(w, "EXPENSE", "1"), key()), 422, "INVALID_CATEGORY");
         assertThat(get(path(tx)).getBody().get("categoryLabel").asText()).isEqualTo("Ăn uống");
         assertThat(get("/api/v1/transactions?categoryCode=FOOD").getBody().get("items").size()).isEqualTo(1);
+        assertThat(get("/api/v1/categories?type=EXPENSE").getBody().findValuesAsText("code")).doesNotContain("FOOD");
+        assertThat(get("/api/v1/categories?type=EXPENSE&includeInactive=true").getBody().findValuesAsText("code"))
+                .contains("FOOD").doesNotContain("SALARY");
+        error(get("/api/v1/categories?includeInactive=1"), 400, "INVALID_REQUEST");
     }
 
     @Test void datesUseVietnamTodayStrictCalendarFormatAndMinimumYear() {
@@ -285,6 +289,44 @@ class TransactionFlowIT {
         error(call("DELETE", path(tx)+"?version=0", "null", token, null), 400, "INVALID_REQUEST");
         error(get(path(tx)+"?other=1"), 400, "INVALID_REQUEST");
         error(call("POST", "/api/v1/transactions?other=1", input(w, "INCOME", "1"), token, key()), 400, "INVALID_REQUEST");
+    }
+
+    @Test void noteSearchFoldsVietnameseAccentsBeforePaginationAndKeepsHistoryScope() {
+        var historical = wallet("7", false);
+        var otherWallet = wallet("10", false);
+        var first = input(historical, "EXPENSE", "3");
+        first.put("note", "Cà phê, tiền điện 10%_");
+        first.put("occurredOn", "2026-11-01");
+        var older = created(first);
+        var second = input(historical, "EXPENSE", "4");
+        second.put("note", "CÀ PHÊ sáng");
+        second.put("occurredOn", "2026-11-02");
+        var newer = created(second);
+        var unrelated = input(otherWallet, "EXPENSE", "1");
+        unrelated.put("note", "cà phê ở ví khác");
+        created(unrelated);
+        var removedInput = input(otherWallet, "EXPENSE", "1");
+        removedInput.put("note", "cà phê chỉ có trong bản ghi đã xóa");
+        var removed = created(removedInput);
+        assertThat(call("DELETE", path(removed) + "?version=0", null, token, null).getStatusCode().value()).isEqualTo(204);
+        assertThat(call("POST", "/api/v1/wallets/" + historical.get("id").asText() + "/close", Map.of("version", 0), token, null)
+                .getStatusCode().value()).isEqualTo(200);
+        jdbc.update("UPDATE categories SET active=false WHERE code='FOOD'");
+
+        String path = "/api/v1/transactions?walletId=" + historical.get("id").asText()
+                + "&type=EXPENSE&categoryCode=FOOD&from=2026-11-01&to=2026-11-30";
+        var page = getEncoded(path + "&q=CA%20PHE&size=1");
+        assertThat(page.get("totalElements").asText()).isEqualTo("2");
+        assertThat(page.get("items").get(0)).isEqualTo(newer);
+        assertThat(getEncoded(path + "&q=ca%20phe&page=1&size=1").at("/items/0")).isEqualTo(older);
+        assertThat(get(path + "&q=dien").getBody().get("items").get(0)).isEqualTo(older);
+        var literal = get(path + "&q=_").getBody();
+        assertThat(literal.get("totalElements").asText()).isEqualTo("1");
+        assertThat(literal.get("items").get(0)).isEqualTo(older);
+        assertThat(getEncoded(path + "&q=%25").get("totalElements").asText()).isEqualTo("1");
+        assertThat(getEncoded("/api/v1/transactions?q=ca%20phe").get("totalElements").asText()).isEqualTo("3");
+        error(get(path + "&q=one&q=two"), 400, "INVALID_REQUEST");
+        error(get(path + "&q=" + "a".repeat(256)), 400, "INVALID_REQUEST");
     }
 
     @Test void closedWalletHistoryIsReadableButNoFinancialMutationIsAllowed() {
@@ -477,6 +519,13 @@ class TransactionFlowIT {
     private JsonNode created(Object input) { var r = create(input, key()); assertThat(r.getStatusCode().value()).isEqualTo(201); return r.getBody(); }
     private ResponseEntity<JsonNode> create(Object input, String key) { return call("POST", "/api/v1/transactions", input, token, key); }
     private ResponseEntity<JsonNode> get(String path) { return call("GET", path, null, token, null); }
+    private JsonNode getEncoded(String path) {
+        var headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        var response = http.exchange(java.net.URI.create(http.getRootUri() + path), HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        return response.getBody();
+    }
     private String path(JsonNode tx) { return "/api/v1/transactions/"+tx.get("id").asText(); }
     private String key() { return UUID.randomUUID().toString(); }
     private String account(String email) {

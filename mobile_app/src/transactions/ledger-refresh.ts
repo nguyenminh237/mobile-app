@@ -29,6 +29,7 @@ export function refreshesQuery(scope: RefreshScope, key: QueryKey, active = fals
     case 'goal': return first === scope.goalId || scope.walletIds.includes(String(second)) ||
       (scope.kind !== 'wallet' && !second);
     case 'goal-history': return first === scope.goalId;
+    case 'budgets': return scope.kind === 'transaction' && scope.months.includes(String(first));
     case 'monthly': {
       if (scope.kind === 'transfer') return active || scope.months.includes(String(first)) &&
         (!second || scope.walletIds.includes(String(second)));
@@ -48,6 +49,7 @@ function scopedLabel(key: QueryKey) {
     case 'goal': return 'Mục tiêu #' + first;
     case 'goal-history': return 'Lịch sử mục tiêu #' + first;
     case 'monthly': return 'Báo cáo ' + first + (second ? ' · Ví #' + second : ' · Tất cả ví');
+    case 'budgets': return 'Ngân sách ' + first;
     default: return 'Tổng quan ' + first;
   }
 }

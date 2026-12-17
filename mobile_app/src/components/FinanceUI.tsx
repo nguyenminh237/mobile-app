@@ -1,23 +1,15 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image as AssetImage } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors } from './ui';
-import { FormField } from './FormField';
 import { formatVnd } from '../wallets/money';
 import { glyphs } from './finance-glyphs';
 
 export const positive = '#006c3a';
 export const negative = '#db392b';
 export const formatDong = (value: string) => formatVnd(value).replace(' VND', ' đ');
-
-export function FinanceMoneyField({ value, ...props }: Omit<ComponentProps<typeof FormField>, 'value' | 'keyboardType' | 'onFocus' | 'onBlur'> & { value: string }) {
-  const [focused, setFocused] = useState(false);
-  const displayed = !focused && /^[0-9]{1,15}$/.test(value) ? formatDong(value) : value;
-  return <FormField {...props} value={displayed} keyboardType="number-pad"
-    onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />;
-}
 
 export function FinanceIcon({ name }: { name: keyof typeof glyphs }) {
   const [source, width, height] = glyphs[name];
@@ -48,7 +40,7 @@ const tabs = [
 ] as const;
 
 export function FinanceTabs({ selected, voice }: { selected: typeof tabs[number]['href']; voice?: boolean }) {
-  const router = useRouter();
+  const router = useRouter(), navigation = useNavigation();
   return <View style={finance.tabBorder}><View accessibilityRole="tablist" style={finance.tabs}>
     {tabs.map(tab => {
       const active = tab.href === selected;
@@ -56,8 +48,8 @@ export function FinanceTabs({ selected, voice }: { selected: typeof tabs[number]
         : selected === '/goals' && tab.href === '/wallets' ? 'goals-account' : active ? tab.active : tab.icon;
       return <Pressable accessibilityRole="tab" aria-selected={active} key={tab.href}
         onPress={() => {
-          if (voice && active) router.dismissTo(tab.href);
-          else if (!active) router.navigate(tab.href);
+          // Keep native stack screens in order when switching to a tab already in history.
+          if ((voice || !active) && navigation.isFocused()) router.dismissTo(tab.href);
         }}
         style={[finance.tab, active && !voice && selected !== '/goals' && { backgroundColor: '#dff2ee' }]}>
         {voice && active

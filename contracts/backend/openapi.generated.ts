@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * List system categories
-         * @description List system categories
+         * @description List active system categories. Set includeInactive=true to include categories used by older transactions in history filters.
          */
         get: operations["listCategories"];
         put?: never;
@@ -201,7 +201,7 @@ export interface paths {
         };
         /**
          * List transactions
-         * @description Only non-deleted records. Sort occurredOn DESC, id DESC; no arbitrary sort input. Empty list returns items=[].
+         * @description Returns owned, non-deleted transactions. Note search runs before pagination and combines with date, wallet, type and category filters. Results sort by occurredOn DESC, id DESC.
          */
         get: operations["listTransactions"];
         put?: never;
@@ -480,10 +480,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read monthly expense budgets across all owned wallets */
+        get: operations["listBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budgets/{month}/{categoryCode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or replace a monthly expense limit */
+        put: operations["putBudget"];
+        post?: never;
+        /** Remove a monthly expense limit */
+        delete: operations["deleteBudget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active monthly rules, pending due dates and the next three dates per rule */
+        get: operations["listRecurringExpenses"];
+        put?: never;
+        /** Create a monthly expense rule */
+        post: operations["createRecurringExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-expenses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update a monthly recurring expense schedule
+         * @description A changed firstDueOn must be today or later in Vietnam. It replaces pending occurrences. Months already recorded or skipped remain handled.
+         */
+        put: operations["updateRecurringExpense"];
+        post?: never;
+        /** Stop a monthly rule */
+        delete: operations["stopRecurringExpense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-expenses/{id}/occurrences/{dueOn}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record one expense for a due occurrence */
+        post: operations["confirmRecurringExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-expenses/{id}/occurrences/{dueOn}/skip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a due occurrence as skipped */
+        post: operations["skipRecurringExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BudgetLimitInput: {
+            limit: components["schemas"]["PositiveInputMoney"];
+        };
+        MonthlyBudget: {
+            categoryCode: components["schemas"]["CategoryCode"];
+            categoryLabel: string;
+            limit: components["schemas"]["PositiveMoney"];
+            spent: string;
+            remaining: string;
+        };
+        MonthlyBudgetList: {
+            month: components["schemas"]["Month"];
+            items: components["schemas"]["MonthlyBudget"][];
+        };
+        RecurringExpenseInput: {
+            name: string;
+            walletId: components["schemas"]["Id"];
+            categoryCode: components["schemas"]["CategoryCode"];
+            amount: components["schemas"]["PositiveInputMoney"];
+            note?: string | null;
+            firstDueOn: components["schemas"]["LocalDate"];
+        };
+        RecurringExpense: {
+            id: components["schemas"]["Id"];
+            name: string;
+            walletId: components["schemas"]["Id"];
+            categoryCode: components["schemas"]["CategoryCode"];
+            amount: components["schemas"]["PositiveMoney"];
+            note: string | null;
+            firstDueOn: components["schemas"]["LocalDate"];
+        };
+        RecurringOccurrence: {
+            ruleId: components["schemas"]["Id"];
+            dueOn: components["schemas"]["LocalDate"];
+            due: boolean;
+        };
+        RecurringSchedule: {
+            items: components["schemas"]["RecurringExpense"][];
+            occurrences: components["schemas"]["RecurringOccurrence"][];
+        };
+        RecurringExpenseReceipt: {
+            id: components["schemas"]["Id"];
+        };
+        RecurringConfirmation: {
+            transactionId: components["schemas"]["Id"];
+            walletId: components["schemas"]["Id"];
+            occurredOn: components["schemas"]["LocalDate"];
+        };
         /**
          * @description Positive signed BIGINT serialized as decimal string. Service enforces <= 9223372036854775807.
          * @example 1
@@ -1874,6 +2030,13 @@ export interface components {
         Month: components["schemas"]["Month"];
         /** @example false */
         IncludeClosed: boolean;
+        /** @example true */
+        IncludeInactive: boolean;
+        /**
+         * @description Literal substring of the note, matched without case or accents. Surrounding whitespace is ignored.
+         * @example ca phe
+         */
+        TransactionNoteSearch: string;
         /** @example false */
         IncludeArchived: boolean;
         /** @example TRANSFER */
@@ -2099,6 +2262,8 @@ export interface operations {
             query?: {
                 /** @example EXPENSE */
                 type?: components["parameters"]["TransactionType"];
+                /** @example true */
+                includeInactive?: components["parameters"]["IncludeInactive"];
             };
             header?: never;
             path?: never;
@@ -2459,6 +2624,11 @@ export interface operations {
                 type?: components["parameters"]["TransactionType"];
                 /** @example FOOD */
                 categoryCode?: components["parameters"]["CategoryCode"];
+                /**
+                 * @description Literal substring of the note, matched without case or accents. Surrounding whitespace is ignored.
+                 * @example ca phe
+                 */
+                q?: components["parameters"]["TransactionNoteSearch"];
             };
             header?: never;
             path?: never;
@@ -3720,6 +3890,290 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["GoalResponse"];
                 };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    listBudgets: {
+        parameters: {
+            query: {
+                /** @example 2026-11 */
+                month: components["parameters"]["Month"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyBudgetList"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    putBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: components["schemas"]["Month"];
+                categoryCode: components["schemas"]["CategoryCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetLimitInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    deleteBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                month: components["schemas"]["Month"];
+                categoryCode: components["schemas"]["CategoryCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    listRecurringExpenses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringSchedule"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    createRecurringExpense: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID v4. Same owner/key/method/path/normalized payload replays original success status/body; changed payload/path returns 409. Keep key when retrying the same create. Not for login/refresh.
+                 * @example dbcf3a20-862f-4adc-8d05-7b1df830d239
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringExpenseInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringExpenseReceipt"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    updateRecurringExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Resource of authenticated owner; nonexistent and foreign resources both return 404.
+                 * @example 1
+                 */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecurringExpenseInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    stopRecurringExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Resource of authenticated owner; nonexistent and foreign resources both return 404.
+                 * @example 1
+                 */
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    confirmRecurringExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Resource of authenticated owner; nonexistent and foreign resources both return 404.
+                 * @example 1
+                 */
+                id: components["parameters"]["ResourceId"];
+                dueOn: components["schemas"]["LocalDate"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransactionInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecurringConfirmation"];
+                };
+            };
+            400: components["responses"]["Error400"];
+            401: components["responses"]["Error401"];
+            403: components["responses"]["Error403"];
+            404: components["responses"]["Error404"];
+            409: components["responses"]["Error409"];
+            422: components["responses"]["Error422"];
+            500: components["responses"]["Error500"];
+        };
+    };
+    skipRecurringExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Resource of authenticated owner; nonexistent and foreign resources both return 404.
+                 * @example 1
+                 */
+                id: components["parameters"]["ResourceId"];
+                dueOn: components["schemas"]["LocalDate"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Error400"];
             401: components["responses"]["Error401"];

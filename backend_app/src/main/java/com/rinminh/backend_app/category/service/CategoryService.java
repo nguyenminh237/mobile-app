@@ -25,7 +25,12 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public CategoryListResponse list(CategoryType type) {
-        return new CategoryListResponse(categories.active(type).stream()
+        return list(type, false);
+    }
+
+    @Transactional(readOnly = true)
+    public CategoryListResponse list(CategoryType type, boolean includeInactive) {
+        return new CategoryListResponse(categories.list(type, includeInactive).stream()
                 .map(c -> new CategoryResponse(c.getCode(), c.getType(), c.getLabel())).toList());
     }
 }

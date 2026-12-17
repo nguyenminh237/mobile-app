@@ -1,9 +1,10 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, ScrollView, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useApp } from '../../../components/AppProvider';
 import { FinanceHeader } from '../../../components/FinanceUI';
+import { useMoneyInputError } from '../../../components/FinanceMoneyField';
 import { Button, Notice, viewport } from '../../../components/ui';
 import { useGoal } from '../../../savings/useGoal';
 import { GoalForm, type GoalDraft } from '../../../savings/GoalForm';
@@ -23,6 +24,7 @@ export default function EditGoal() {
   const { goal, wallet } = useGoal(id);
   const pending = useSavingsPending();
   const [draft, setDraft] = useState<GoalDraft>(), [base, setBase] = useState<Goal>();
+  const amountInput = useMoneyInputError(draft?.targetAmount ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({}), [error, setError] = useState<unknown>();
   const [result, setResult] = useState<GoalChangeResult>(), [busy, setBusy] = useState(false);
   const sequence = useRef(0), lock = useRef(false);
@@ -48,11 +50,12 @@ export default function EditGoal() {
     } finally { lock.current = false; setBusy(false); }
   }
   function submit(snapshot: Goal, source: WalletResponse) {
-    if (!draft) return;
+    if (!draft || amountInput.inputError) return;
     const checked = goalFields(draft);
     setErrors(checked.errors);
     if (checked.value) {
       const desired = { type: 'update', ...checked.value } as const;
+      Keyboard.dismiss();
       void apply(() => change.write(snapshot, source, desired));
     }
   }
@@ -77,10 +80,11 @@ export default function EditGoal() {
             setResult(undefined); void goal.reload(); void wallet.reload();
           }} /> : <>
             <ReadFeedback read={goal} name="mục tiêu" /><ReadFeedback read={wallet} name="ví" />
-            {draft && <GoalForm draft={draft} update={value => { setDraft(value); setErrors({}); }} errors={errors}
+            {draft && <GoalForm draft={draft} update={value => { setDraft(value); setErrors({}); }} errors={errors} amountInput={amountInput}
               wallets={[]} fixedWallet={goal.data?.walletName} disabled={busy || !editable} />}
             {goal.data && wallet.data && !editable && <Notice>Mục tiêu hoặc ví hiện tại không cho phép chỉnh sửa.</Notice>}
-            <Button title="Lưu thay đổi" busy={busy} disabled={!draft || !base || !editable || !!pending.record || pending.loading || !!pending.error}
+            <Button title="Lưu thay đổi" busy={busy}
+              disabled={!draft || !base || !editable || !!pending.record || pending.loading || !!pending.error || !!amountInput.inputError}
               onPress={() => { if (base && wallet.data) submit(base, wallet.data); }} />
           </>}
       </ScrollView>

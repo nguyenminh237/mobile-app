@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
 import type { RecurringExpense, RecurringExpenseInput, RecurringOccurrence } from '../api/contracts';
 import { errorMessage } from '../api/errors';
 import { useApp } from '../components/AppProvider';
-import { FinanceButton, FinanceHeader, FinanceMoneyField, finance, formatDong } from '../components/FinanceUI';
+import { FinanceButton, FinanceHeader, finance, formatDong } from '../components/FinanceUI';
+import { FinanceMoneyField, useMoneyInputError } from '../components/FinanceMoneyField';
 import { CalendarDayField } from '../components/CalendarPicker';
 import { FormField } from '../components/FormField';
 import { dateLabel, LedgerChoice } from '../components/LedgerUI';
@@ -76,6 +77,7 @@ export default function Recurring() {
   }
 
   return <SafeAreaView style={viewport.surface}>
+    <KeyboardAvoidingView style={viewport.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[viewport.column, { padding: 14, gap: 12 }]}>
       <FinanceHeader title="Khoản chi định kỳ" />
       <Notice error>{message}</Notice><Notice>{success}</Notice>
@@ -148,6 +150,7 @@ export default function Recurring() {
         </ReadFeedback>
       </>}
     </ScrollView>
+    </KeyboardAvoidingView>
   </SafeAreaView>;
 }
 
@@ -159,10 +162,12 @@ function RuleForm({ current, busy, onSave, onCancel }: { current?: RecurringExpe
   const categories = useScopedRead('expense-categories', [], () => listCategories(session, 'EXPENSE'));
   const [draft, setDraft] = useState({ name: current?.name ?? '', amount: current?.amount ?? '', walletId: current?.walletId ?? '',
     categoryCode: current?.categoryCode ?? '', note: current?.note ?? '', firstDueOn: current?.firstDueOn ?? today });
+  const amountInput = useMoneyInputError(draft.amount);
   const [message, setMessage] = useState('');
   const eligible = (wallets.data?.items ?? []).filter(wallet => wallet.closedAt === null);
   const walletId = draft.walletId || (eligible.length === 1 ? eligible[0].id : '');
   function save() {
+    if (busy || amountInput.inputError) return;
     try {
       const name = draft.name.trim(), firstDueOn = draft.firstDueOn.trim();
       if (!name || Array.from(name).length > 80) throw new Error('Nhập tên lịch, tối đa 80 ký tự.');
@@ -172,13 +177,16 @@ function RuleForm({ current, busy, onSave, onCancel }: { current?: RecurringExpe
       if (!/^\d{4}-\d{2}-\d{2}$/.test(firstDueOn) || isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== firstDueOn ||
         (firstDueOn !== current?.firstDueOn && firstDueOn < vietnamToday())) throw new Error('Chọn ngày hợp lệ từ hôm nay trở đi.');
       setMessage('');
-      void onSave({ ...draft, name, firstDueOn, walletId, amount: ledgerAmount(draft.amount.trim().replace(/^0+(?=\d)/, '')),
-        note: ledgerNote(draft.note) });
+      const amount = ledgerAmount(draft.amount.trim().replace(/^0+(?=\d)/, ''));
+      const note = ledgerNote(draft.note);
+      Keyboard.dismiss();
+      void onSave({ ...draft, name, firstDueOn, walletId, amount, note });
     } catch (error) { setMessage((error as Error).message); }
   }
   return <>
     <FormField label="Tên khoản chi" value={draft.name} editable={!busy} onChangeText={name => setDraft({ ...draft, name })} />
-    <FinanceMoneyField label="Số tiền mỗi tháng" value={draft.amount} editable={!busy} onChangeText={amount => setDraft({ ...draft, amount })} />
+    <FinanceMoneyField label="Số tiền mỗi tháng" value={draft.amount} amountInput={amountInput}
+      editable={!busy} onChangeText={amount => setDraft({ ...draft, amount })} />
     <ReadFeedback read={wallets} name="danh sách ví">
       <LedgerChoice label="Ví" value={walletId} disabled={busy || !wallets.data} options={eligible.map(wallet => ({ label: wallet.name, value: wallet.id }))}
         onPick={value => setDraft({ ...draft, walletId: value })} />
@@ -196,7 +204,7 @@ function RuleForm({ current, busy, onSave, onCancel }: { current?: RecurringExpe
     </Text>}
     <FormField label="Ghi chú" value={draft.note} editable={!busy} onChangeText={note => setDraft({ ...draft, note })} />
     <Notice error>{message}</Notice>
-    <FinanceButton title="Lưu lịch hằng tháng" busy={busy} onPress={save} />
+    <FinanceButton title="Lưu lịch hằng tháng" busy={busy} disabled={!!amountInput.inputError} onPress={save} />
     <FinanceButton title="Hủy" variant="outline" disabled={busy} onPress={onCancel} />
   </>;
 }

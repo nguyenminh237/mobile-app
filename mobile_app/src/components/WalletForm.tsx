@@ -1,12 +1,13 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRef, useState } from 'react';
-import { ScrollView, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
+import { Keyboard, ScrollView, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { useApp } from './AppProvider';
 import { FormField } from './FormField';
 import { PendingAction } from './PendingAction';
 import { usePending } from './usePending';
 import { Button, Hero, Icon, Notice, viewport, colors, styles } from './ui';
-import { FinanceActionBar, FinanceMoneyField } from './FinanceUI';
+import { FinanceActionBar } from './FinanceUI';
+import { FinanceMoneyField, useMoneyInputError } from './FinanceMoneyField';
 import { errorMessage, fieldErrors, ClientError } from '../api/errors';
 import type { WalletKind } from '../api/contracts';
 import { normalizeWallet } from '../wallets/validation';
@@ -15,13 +16,15 @@ export function WalletForm({ first, initialKind = 'REGULAR', onBack, onDone }: {
 }) {
   const { creation, session, changed } = useApp(), pending = usePending();
   const [name, setName] = useState(''), [kind, setKind] = useState<WalletKind>(initialKind), [openingBalance, setBalance] = useState('');
+  const amountInput = useMoneyInputError(openingBalance);
   const [busy, setBusy] = useState(false), [errors, setErrors] = useState<Record<string, string>>({}), [message, setMessage] = useState('');
   const locked = useRef(false);
   async function submit() {
-    if (locked.current || pending.loading || pending.value || pending.error) return;
+    if (locked.current || pending.loading || pending.value || pending.error || amountInput.inputError) return;
     const input = { name, kind, openingBalance };
     try { normalizeWallet(input); } catch (e) { setErrors((e as { fields: Record<string, string> }).fields); return; }
     locked.current = true; setBusy(true); setErrors({}); setMessage('');
+    Keyboard.dismiss();
     try {
       const id = await creation.create(input);
       onDone?.(id);
@@ -53,14 +56,17 @@ export function WalletForm({ first, initialKind = 'REGULAR', onBack, onDone }: {
             <Icon name="coins" /><Text style={styles.text}>VND</Text>
           </View>
         </View>
-        <FinanceMoneyField label="Số dư ban đầu" icon="coins" placeholder="0 đ" value={openingBalance} onChangeText={setBalance}
-          error={errors.openingBalance} editable={!blocked} inputStyle={{ fontWeight: '700' }} />
+        <FinanceMoneyField label="Số dư ban đầu" icon="coins" value={openingBalance} amountInput={amountInput}
+          onChangeText={value => {
+            setBalance(value);
+            setErrors(current => current.openingBalance ? { ...current, openingBalance: '' } : current);
+          }} error={errors.openingBalance} editable={!blocked} inputStyle={{ fontWeight: '700' }} />
         {first && <View style={{ flexDirection: 'row', gap: 12 }}>
           <Icon name="info" /><Text style={[styles.text, { flex: 1, fontSize: 16 }]}>Nhập số tiền bạn đang có. Số dư ban đầu chỉ được thiết lập một lần.</Text>
         </View>}
       </ScrollView>
       <FinanceActionBar inset={first ? 24 : 20}>
-        <Button title={first ? 'Bắt đầu' : 'Tạo ví'} busy={busy} disabled={blocked} onPress={() => { void submit(); }} />
+        <Button title={first ? 'Bắt đầu' : 'Tạo ví'} busy={busy} disabled={blocked || !!amountInput.inputError} onPress={() => { void submit(); }} />
         {first && <Pressable accessibilityRole="button" style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           onPress={() => { void session.logout(); }}><Text style={[styles.link, { fontSize: 16 }]}>Đăng xuất</Text></Pressable>}
       </FinanceActionBar>

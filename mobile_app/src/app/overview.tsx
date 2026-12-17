@@ -60,7 +60,7 @@ export default function Overview() {
           style={{ borderRadius: 16, gap: 10, paddingHorizontal: 20, paddingVertical: 12 }}>
           <View style={[finance.row, layout.sectionHeading]}>
             <Text style={layout.balanceLabel}>Số dư hiện tại</Text>
-            <Pressable accessibilityRole="button" onPress={() => router.navigate('/wallets')} style={layout.link}>
+            <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/wallets')} style={layout.link}>
               <Text style={[layout.linkText, { color: 'white' }]}>Xem các ví</Text>
             </Pressable>
           </View>

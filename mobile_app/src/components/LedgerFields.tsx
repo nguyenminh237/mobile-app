@@ -3,7 +3,8 @@ import { Text, View, type TextInputProps } from 'react-native';
 import { FormField } from './FormField';
 import { dateLabel, LedgerIcon, ui } from './LedgerUI';
 import { styles } from './ui';
-import { FinanceMoneyField, formatDong } from './FinanceUI';
+import { formatDong } from './FinanceUI';
+import { FinanceMoneyField, type useMoneyInputError } from './FinanceMoneyField';
 import { CalendarDayField } from './CalendarPicker';
 import type { LedgerFieldsValue } from '../transactions/ledger-validation';
 import type { WalletResponse } from '../api/contracts';
@@ -20,18 +21,25 @@ export function LedgerDateField({ value, inline, error, editable, onChangeText }
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} />;
 }
 
-export function LedgerFields({ value, onChange, disabled, errors, fields, transactionType }: {
+type LedgerFieldProps = {
   value: LedgerFieldsValue; onChange: (value: LedgerFieldsValue) => void; disabled: boolean;
-  errors: Record<string, string>; fields: 'amount' | 'date' | 'note';
-  transactionType?: 'EXPENSE' | 'INCOME';
-}) {
-  return fields === 'amount' ? <FinanceMoneyField label="Số tiền (VND)" labelPlacement={transactionType ? 'hidden' : 'above'}
-    placeholder="0 đ" value={value.amount}
-    editable={!disabled} error={errors.amount} onChangeText={amount => onChange({ ...value, amount })}
-    containerStyle={{ backgroundColor: transactionType === 'EXPENSE' ? '#fff0ee' : transactionType === 'INCOME' ? '#eaf7ed' : '#dff2ef',
-      borderWidth: 0, minHeight: 82, borderRadius: 16 }}
-    inputStyle={{ fontSize: value.amount.length > 12 ? 28 : 40, fontWeight: '700', textAlign: 'center' }} />
-    : <>
+  errors: Record<string, string>;
+} & ({ fields: 'amount'; transactionType?: 'EXPENSE' | 'INCOME'; amountInput: ReturnType<typeof useMoneyInputError>;
+  focusOnOpen?: boolean; onFocusChange?: (focused: boolean) => void } | { fields: 'date' | 'note' });
+
+export function LedgerFields(props: LedgerFieldProps) {
+  const { value, onChange, disabled, errors, fields } = props;
+  if (fields === 'amount') {
+    const { transactionType, amountInput, focusOnOpen, onFocusChange } = props;
+    const fontSize = value.amount.length > 12 ? 23 : value.amount.length > 8 ? 32 : 40;
+    return <FinanceMoneyField label="Số tiền (VND)" labelPlacement={transactionType ? 'hidden' : 'above'}
+      value={value.amount} editable={!disabled} error={errors.amount} onChangeText={amount => onChange({ ...value, amount })}
+      amountInput={amountInput} focusOnOpen={focusOnOpen} onFocusChange={onFocusChange}
+      containerStyle={{ backgroundColor: transactionType === 'EXPENSE' ? '#fff0ee' : transactionType === 'INCOME' ? '#eaf7ed' : '#dff2ef',
+        borderWidth: 0, minHeight: 82, borderRadius: 16 }}
+      inputStyle={{ fontSize, fontWeight: '700', textAlign: 'center' }} />;
+  }
+  return <>
       {fields === 'date' && <CalendarDayField label="Ngày giao dịch" value={value.occurredOn}
         disabled={disabled} error={errors.occurredOn} onChange={occurredOn => onChange({ ...value, occurredOn })} />}
       {fields === 'note' && <FormField label="Ghi chú (không bắt buộc)" multiline value={value.note} editable={!disabled} error={errors.note}

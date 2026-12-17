@@ -30,8 +30,11 @@ export function ledgerNote(value: string): string | null {
   if (Array.from(value).length > 255) throw new Error(ledgerFields.note);
   return value.trim() || null;
 }
+function normalizeAmount(value: string) {
+  return ledgerAmount(value.trim().replace(/^0+(?=\d)/, ''));
+}
 export function normalizeFields(input: { amount: string; occurredOn: string; note?: string | null }) {
-  return { amount: ledgerAmount(input.amount.trim().replace(/^0+(?=\d)/, '')),
+  return { amount: normalizeAmount(input.amount),
     occurredOn: calendarDate(input.occurredOn.trim()), note: ledgerNote(input.note ?? '') };
 }
 export function availableError(amount: string, wallet: WalletResponse | undefined) {
@@ -43,7 +46,7 @@ export type LedgerFieldsValue = { amount: string; occurredOn: string; note: stri
 export function validateFields(input: LedgerFieldsValue, wallet?: WalletResponse, checkBalance = false) {
   const errors: Record<string, string> = {};
   try {
-    const amount = ledgerAmount(input.amount.trim().replace(/^0+(?=\d)/, ''));
+    const amount = normalizeAmount(input.amount);
     if (checkBalance) {
       const error = availableError(amount, wallet);
       if (error) errors.amount = error;
@@ -53,11 +56,18 @@ export function validateFields(input: LedgerFieldsValue, wallet?: WalletResponse
   try { ledgerNote(input.note); } catch (error) { errors.note = (error as Error).message; }
   return errors;
 }
-export function normalizeTransaction(input: Omit<TransactionInput, 'source'>, source: 'MANUAL' | 'VOICE' = 'MANUAL'): TransactionInput {
+export type TransactionTemplateFields = Omit<TransactionInput, 'source' | 'occurredOn'>;
+
+function transactionTarget(input: TransactionTemplateFields) {
   if (input.type !== 'INCOME' && input.type !== 'EXPENSE') throw new Error('Chọn Thu hoặc Chi.');
-  if (!/^[A-Z][A-Z0-9_]{0,31}$/.test(input.categoryCode)) throw new Error('Chọn danh mục.');
-  return { walletId: ledgerId(input.walletId), type: input.type, categoryCode: input.categoryCode,
-    ...normalizeFields(input), source };
+  if (typeof input.categoryCode !== 'string' || !/^[A-Z][A-Z0-9_]{0,31}$/.test(input.categoryCode)) throw new Error('Chọn danh mục.');
+  return { walletId: ledgerId(input.walletId), type: input.type, categoryCode: input.categoryCode };
+}
+export function normalizeTransactionTemplate(input: TransactionTemplateFields) {
+  return { ...transactionTarget(input), amount: normalizeAmount(input.amount), note: ledgerNote(input.note ?? '') };
+}
+export function normalizeTransaction(input: Omit<TransactionInput, 'source'>, source: 'MANUAL' | 'VOICE' = 'MANUAL'): TransactionInput {
+  return { ...transactionTarget(input), ...normalizeFields(input), source };
 }
 export function normalizeTransfer(input: TransferInput): TransferInput {
   const sourceWalletId = ledgerId(input.sourceWalletId), destinationWalletId = ledgerId(input.destinationWalletId);

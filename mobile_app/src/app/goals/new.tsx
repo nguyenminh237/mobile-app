@@ -1,11 +1,12 @@
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { View, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, ScrollView, Keyboard, KeyboardAvoidingView, Platform } from 'react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
 import { useApp } from '../../components/AppProvider';
 import { useScopedRead } from '../../components/useLedgerRead';
 import { FinanceActionBar, FinanceButton, FinanceHeader } from '../../components/FinanceUI';
+import { useMoneyInputError } from '../../components/FinanceMoneyField';
 import { Notice, viewport } from '../../components/ui';
 import { errorMessage, fieldErrors } from '../../api/errors';
 import { walletsApi } from '../../wallets/api';
@@ -20,6 +21,7 @@ export default function NewGoal() {
   const wallets = useScopedRead('wallets', [false], () => walletsApi(session).listWallets());
   const pending = useSavingsPending();
   const [draft, setDraft] = useState<GoalDraft>({ walletId: '', name: '', targetAmount: '', deadline: '' });
+  const amountInput = useMoneyInputError(draft.targetAmount);
   const [errors, setErrors] = useState<Record<string, string>>({}), [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false), [returned, setReturned] = useState<string>();
   const [token] = useState(() => Crypto.randomUUID());
@@ -39,13 +41,14 @@ export default function NewGoal() {
     if (session.epoch === epoch && navigation.isFocused()) router.replace({ pathname: '/goals/[id]', params: { id } });
   };
   async function submit() {
-    if (lock.current || pending.record || pending.loading || pending.error || !wallets.data) return;
+    if (lock.current || pending.record || pending.loading || pending.error || !wallets.data || amountInput.inputError) return;
     const { value, errors } = goalFields(draft);
     const walletId = walletFromReceipt(draft.walletId, wallets.data.items);
     if (!walletId) errors.walletId = 'Chọn một ví tiết kiệm đang mở.';
     setErrors(errors); setError(undefined);
     if (!value || !walletId) return;
     lock.current = true; setBusy(true);
+    Keyboard.dismiss();
     try {
       const receipt = await savings.createGoal({ walletId, ...value });
       if (receipt) done(receipt.goalId);
@@ -66,14 +69,15 @@ export default function NewGoal() {
         <SavingsPendingAction pending={pending} onDone={receipt => done(receipt.goalId)} />
         {!!error && <Notice error>{errorMessage(error)}</Notice>}
         <ReadFeedback read={wallets} name="danh sách ví" />
-        <GoalForm draft={draft} update={value => { setDraft(value); setErrors({}); }} errors={errors} disabled={disabled}
+        <GoalForm draft={draft} update={value => { setDraft(value); setErrors({}); }} errors={errors} disabled={disabled} amountInput={amountInput}
           wallets={wallets.data?.items ?? []} addWallet={() => {
             walletReturn.begin(token, epoch);
             router.push({ pathname: '/wallet-add', params: { goalDraft: token } });
           }} />
       </ScrollView>
       <FinanceActionBar>
-        <FinanceButton title="Tạo mục tiêu" busy={busy} disabled={disabled || !wallets.data || !!returned} onPress={() => { void submit(); }} />
+        <FinanceButton title="Tạo mục tiêu" busy={busy} disabled={disabled || !wallets.data || !!returned || !!amountInput.inputError}
+          onPress={() => { void submit(); }} />
       </FinanceActionBar>
     </KeyboardAvoidingView>
   </SafeAreaView>;

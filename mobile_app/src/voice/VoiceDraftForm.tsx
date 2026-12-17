@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 import type { Category, VoiceDraft, WalletResponse } from '../api/contracts';
-import { FinanceButton, FinanceIcon, FinanceMoneyField, FinanceNote, finance, formatDong } from '../components/FinanceUI';
+import { FinanceButton, FinanceIcon, FinanceNote, finance, formatDong } from '../components/FinanceUI';
+import { FinanceMoneyField, useMoneyInputError } from '../components/FinanceMoneyField';
 import { dateLabel, LedgerChoice, LedgerIcon } from '../components/LedgerUI';
 import { Available } from '../components/LedgerFields';
 import { CalendarDayField } from '../components/CalendarPicker';
@@ -30,6 +31,7 @@ export function VoiceDraftForm({ draft, wallets, categories, blocked, busy, onCo
 }) {
   const original = editVoiceDraft(draft);
   const [edit, setEdit] = useState(original);
+  const amountInput = useMoneyInputError(edit?.amount ?? '');
   const action = types.find(type => type.value === draft.actionType)?.label ?? 'Chưa rõ loại';
   const status = draft.status === 'READY' ? 'Đủ thông tin' : draft.status === 'NEEDS_INPUT' ? 'Cần bổ sung' : 'Chưa hỗ trợ';
   const heard = draft.transaction ?? draft.transfer;
@@ -64,9 +66,10 @@ export function VoiceDraftForm({ draft, wallets, categories, blocked, busy, onCo
     {edit && ready ? <>
       <LedgerChoice label="Loại" value={edit.type} options={types} disabled={busy} leading={<FinanceIcon name="voice-type" />}
         onPick={value => setEdit(changeVoiceType(edit, value as typeof edit.type))} />
-      <FinanceMoneyField label="Số tiền" labelPlacement="inline" leading={<FinanceIcon name="voice-amount" />}
+      <FinanceMoneyField label="Số tiền" labelPlacement="inline" leading={<FinanceIcon name="voice-amount" />} amountInput={amountInput}
         placeholder="Nhập số tiền" value={edit.amount} editable={!busy} error={!edit.amount ? 'Vui lòng nhập số tiền lớn hơn 0.' : errors.amount}
-        onChangeText={amount => setEdit({ ...edit, amount })} inputStyle={{ fontWeight: '700' }} />
+        onChangeText={amount => setEdit({ ...edit, amount })} containerStyle={{ gap: 8 }}
+        inputStyle={{ fontWeight: '700', fontSize: edit.amount.length > 12 ? 16 : 20 }} />
       {edit.type !== 'TRANSFER' && <LedgerChoice label="Danh mục" value={edit.categoryCode} options={categories.filter(row => row.type === edit.type)
         .map(row => ({ value: row.code, label: row.label }))} error={errors.categoryCode} disabled={busy}
         leading={<FinanceIcon name="voice-category" />} icon={edit.categoryCode === 'FOOD' ? 'food-small' : undefined}
@@ -85,14 +88,19 @@ export function VoiceDraftForm({ draft, wallets, categories, blocked, busy, onCo
       </> : <LedgerChoice label="Ví" value={edit.walletId} options={options} leading={<LedgerIcon name="wallet" />}
         error={errors.walletId} disabled={busy} onPick={walletId => setEdit({ ...edit, walletId })} />}
       {edit.type !== 'INCOME' && <Available wallet={ready.from} />}
-      {edit.type === 'EXPENSE' && <BudgetPreview amount={edit.amount} date={edit.occurredOn} category={edit.categoryCode} />}
+      {edit.type === 'EXPENSE' && !amountInput.inputError && <BudgetPreview amount={edit.amount} date={edit.occurredOn} category={edit.categoryCode} />}
       <FormField label="Ghi chú" labelPlacement="inline" leading={<LedgerIcon name="note" />} multiline value={edit.note}
         editable={!busy} error={errors.note} onChangeText={note => setEdit({ ...edit, note })} inputStyle={{ fontSize: 18 }} />
       {draft.status === 'READY' && <FinanceNote>Kiểm tra thông tin trước khi lưu.</FinanceNote>}
     </> : <FinanceNote>Hãy ghi lại một giao dịch hoặc chuyển sang nhập tay.</FinanceNote>}
     <View style={{ gap: 12, marginTop: 'auto' }}>
-      {ready && <FinanceButton title="Xác nhận và lưu" busy={busy} disabled={blocked || !ready.command}
-        onPress={() => { if (ready.command) onConfirm(ready.command); }} />}
+      {ready && <FinanceButton title="Xác nhận và lưu" busy={busy} disabled={blocked || !ready.command || !!amountInput.inputError}
+        onPress={() => {
+          if (!blocked && !busy && !amountInput.inputError && ready.command) {
+            Keyboard.dismiss();
+            onConfirm(ready.command);
+          }
+        }} />}
       {draft.status === 'READY'
         ? <>
           <FinanceButton title="Hủy" variant="outline" disabled={busy} onPress={onCancel} />
